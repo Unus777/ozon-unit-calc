@@ -53,13 +53,20 @@ function parseTrip(line) {
   const m = /^(В пути|На месте): (\d\d)\.(\d\d) (\d\d:\d\d)$/.exec(String(line || "").trim());
   return m ? {kind: m[1] === "На месте" ? "onsite" : "enroute", at: `${m[2]}.${m[3]} ${m[4]}`} : null;
 }
+// «Дата в Ozon: 05.12.2026» — на какую дату у отправления в Ozon уже перенесена доставка (после «Согласовал доставку»)
+const OZDATE = "Дата в Ozon: ";
+function parseOzDate(line) {
+  const m = /^Дата в Ozon: (\d\d\.\d\d\.\d{4})$/.exec(String(line || "").trim());
+  return m ? {date: m[1]} : null;
+}
 function courierNotes(value) {  // «Комментарий курьера» → его текст + отметки, без служебных строк
   const text = [];
-  let agreed = null, ack = null, enroute = null, onsite = null, price = "", warned = null;
+  let agreed = null, ack = null, enroute = null, onsite = null, price = "", warned = null, ozdate = null;
   for (const line of String(value || "").split("\n")) {
-    const a = parseAgreement(line), k = parseAck(line), t = parseTrip(line);
+    const a = parseAgreement(line), k = parseAck(line), t = parseTrip(line), oz = parseOzDate(line);
     const pm = /^Цена возврата: (\d+)$/.exec(line.trim()), wm = /^Клиент предупреждён: (\d\d\.\d\d \d\d:\d\d)$/.exec(line.trim());
-    if (pm) price = pm[1];
+    if (oz) ozdate = oz;
+    else if (pm) price = pm[1];
     else if (wm) warned = {at: wm[1]};
     else if (a) agreed = a;
     else if (k) ack = k;
@@ -67,11 +74,12 @@ function courierNotes(value) {  // «Комментарий курьера» →
     else if (t) enroute = t;
     else text.push(line);
   }
-  return {text: text.join("\n").trim(), agreed, ack, enroute, onsite, price, warned};
+  return {text: text.join("\n").trim(), agreed, ack, enroute, onsite, price, warned, ozdate};
 }
-function courierComment({text, agreed, ack, enroute, onsite, price, warned}) {
+function courierComment({text, agreed, ack, enroute, onsite, price, warned, ozdate}) {
   return [String(text || "").trim(), agreementLine(agreed), tripLine("enroute", enroute && enroute.at),
     tripLine("onsite", onsite && onsite.at), ackLine(ack),
+    ozdate && /^\d\d\.\d\d\.\d{4}$/.test(ozdate.date || "") ? OZDATE + ozdate.date : "",
     /^\d+$/.test(String(price || "")) ? "Цена возврата: " + price : "",
     warned && /^\d\d\.\d\d \d\d:\d\d$/.test(warned.at || "") ? "Клиент предупреждён: " + warned.at : ""].filter(Boolean).join("\n");
 }

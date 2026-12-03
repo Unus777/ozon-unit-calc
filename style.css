@@ -846,3 +846,10 @@ button.toast-undo{min-height:40px;height:40px;padding:0 12px;border-radius:12px;
 .pt .pa .btn-call,.pt .pa .btn-route,.pt .pa .btn-done{padding:0 8px;font-size:14px}
 .pt .pn,.mc .pn{white-space:normal;overflow:visible;text-overflow:unset}
 .pt .addr,.mc-a{overflow-wrap:break-word}
+
+/* Дата доставки → Ozon: подсказка под датой в «Согласовал доставку» и итог переноса */
+.ozn{margin-top:8px;font-size:13px;line-height:1.35;color:var(--ink2)}
+.ozn:empty{display:none}
+.ozn.ok{color:var(--green)}
+.ozn.warn{padding:10px 12px;border-radius:12px;background:var(--yellow-bg);color:var(--yellow);font-weight:600}
+.seg button:disabled{opacity:.4}
