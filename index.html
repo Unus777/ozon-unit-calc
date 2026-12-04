@@ -68,7 +68,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <aside class="m-side" aria-label="Разделы">
   <div class="m-brand"><div class="logo" aria-hidden="true">А</div><div><b>Алмалы</b><span>Доставка · менеджер</span></div></div>
   <nav class="m-sidenav">
-    <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Заказы<i class="m-badge" data-badge hidden></i></button>
+    <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Озон<i class="m-badge" data-badge hidden></i></button>
     <button type="button" data-view="dealers"><span data-ic="store"></span>Дилеры<i class="m-badge" data-dbadge hidden></i></button>
     <button type="button" data-view="map"><span data-ic="map"></span>Карта</button>
     <button type="button" data-view="courier"><span data-ic="truck"></span>Курьер</button>
@@ -78,7 +78,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </aside>
 <header class="m-top"><div class="m-top-in">
   <div class="logo m-mob" aria-hidden="true">А</div>
-  <div class="grow"><h1 id="ltTitle">Заказы</h1><div class="m-subt" id="ltSub">Загружаем…</div></div>
+  <div class="grow"><h1 id="ltTitle">Озон</h1><div class="m-subt" id="ltSub">Загружаем…</div></div>
   <button type="button" class="m-presence off" id="presence" data-view="courier" hidden><span class="dot"></span><span id="presenceTxt">Рашад</span></button>
   <button type="button" class="m-ibtn" id="searchBtn" aria-label="Поиск заказа" aria-expanded="false" title="Поиск"><span data-ic="search"></span></button>
   <button type="button" class="m-ibtn" id="reload" aria-label="Обновить заказы" title="Обновить"><span data-ic="refresh"></span></button>
@@ -212,7 +212,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div>
 </main>
 <nav class="m-nav" aria-label="Разделы"><div class="m-nav-in">
-  <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Заказы<i class="m-badge" data-badge hidden></i></button>
+  <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Озон<i class="m-badge" data-badge hidden></i></button>
   <button type="button" data-view="dealers"><span data-ic="store"></span>Дилеры<i class="m-badge" data-dbadge hidden></i></button>
   <button type="button" data-view="map"><span data-ic="map"></span>Карта</button>
   <button type="button" data-view="courier"><span data-ic="truck"></span>Курьер</button>
@@ -1728,8 +1728,8 @@ function drawDlvState() {
     : "Не подключено — вставьте вашу ссылку доступа";
   $("dlvIc").className = "lic " + (ADMIN() ? "g" : "a");
 }
-// Разделы: «Заказы», «Карта», «Курьер», «Расчёт», «Настройки» — нижнее меню на телефоне, боковое на компьютере
-const VIEWS = {orders: "Заказы", dealers: "Дилеры", map: "Карта", courier: "Курьер", calc: "Расчёт ₽/м²", settings: "Настройки"};
+// Разделы: «Озон», «Карта», «Курьер», «Расчёт», «Настройки» — нижнее меню на телефоне, боковое на компьютере
+const VIEWS = {orders: "Озон", dealers: "Дилеры", map: "Карта", courier: "Курьер", calc: "Расчёт ₽/м²", settings: "Настройки"};
 function setView(v) {
   if (!VIEWS[v]) v = "orders";
   if (DEALER_MODE() && v !== "settings") v = "dealers";
