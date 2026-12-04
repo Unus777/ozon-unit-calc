@@ -16,16 +16,86 @@ async function sheetApi(payload) {
 // «Согласовано: прораб · 05.11 14:05 · интервал 12–14» — отметка курьера «Согласовал доставку».
 function deliveryDetails(comment) {
   const out = {note: [], time: "", foreman: "", agreed: null, ozon: null, ret: null};
-  for (const line of String(comment || "").split("\n")) {
+  const lines = String(comment || "").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (line.startsWith("Время доставки: ")) out.time = line.slice("Время доставки: ".length).trim();
     else if (line.startsWith("Телефон прораба: ")) out.foreman = line.slice("Телефон прораба: ".length).trim();
     else if (parseAgreement(line)) out.agreed = parseAgreement(line);
-    else if (line.startsWith("Ozon: ")) { try { out.ozon = JSON.parse(line.slice(6)); } catch {} }
-    else if (line.startsWith(RETURN_LINE)) { try { out.ret = JSON.parse(line.slice(RETURN_LINE.length)); } catch { out.ret = {}; } }
+    else if (line.startsWith("Ozon: ")) {
+      const got = parsePrefixedJson(lines, i, "Ozon: ");
+      if (got.obj) out.ozon = got.obj;
+      i = got.end;  // строка Ozon и её обрывки в пометку не попадают, даже если JSON не разобрался
+    }
+    else if (line.startsWith(RETURN_LINE)) {
+      const got = parsePrefixedJson(lines, i, RETURN_LINE);
+      out.ret = got.obj || out.ret || {};
+      i = got.end;
+    }
+    else if (isOzonNoiseLine(line)) { /* обрывки JSON Ozon — не пометка */ }
     else out.note.push(line);
   }
   out.note = out.note.join("\n").trim();
   return out;
+}
+
+// Служебный JSON «Ozon: {…}» / «Возврат: {…}» курьеру не показываем. Если в JSON есть
+// непустой address_comment — только его, с подписью «Комментарий клиента».
+const OZON_JSON_KEYS = "customer|order|created|shipment|delivery|window|address_comment|warehouse|products|related|barcodes";
+function isOzonNoiseLine(line) {
+  const s = String(line || "").trim();
+  if (!s) return false;
+  if (/^(Ozon|Возврат):\s*\{/.test(s)) return true;
+  if (/^\{[\s"{]/.test(s) && new RegExp('"(' + OZON_JSON_KEYS + ')"').test(s)) return true;
+  if (/^"(customer|order|created|shipment|delivery|window|address_comment|warehouse|products|related|barcodes|sku|offer|qty|kg|dimensions|weight|name)"\s*:/.test(s)) return true;
+  if (/^[\}\]]+[,\s]*$/.test(s)) return true;
+  return false;
+}
+function parsePrefixedJson(lines, i, prefix) {
+  let chunk = String(lines[i] || "").slice(prefix.length), end = i;
+  try { return {obj: JSON.parse(chunk), end}; } catch {}
+  for (let j = i + 1; j < lines.length; j++) {
+    if (/^(Время доставки: |Телефон прораба: |Согласовано: |Ozon: |Возврат: )/.test(lines[j])) break;
+    if (!isOzonNoiseLine(lines[j]) && !/^\s*[{["]/.test(lines[j])) break;  // человеческую строку не проглатываем
+    chunk += "\n" + lines[j];
+    try { return {obj: JSON.parse(chunk), end: j}; } catch {}
+    end = j;
+  }
+  return {obj: null, end};  // не разобралось — скрываем только сам JSON-блок
+}
+function stripOzonBlobs(text) {
+  let s = String(text || ""), out = "", last = 0;
+  const re = /(?:Ozon|Возврат):\s*\{/g;
+  let m;
+  while ((m = re.exec(s))) {
+    out += s.slice(last, m.index);
+    let i = m.index + m[0].length - 1, depth = 0, ended = false;
+    for (; i < s.length; i++) {
+      if (s[i] === "{") depth++;
+      else if (s[i] === "}") { depth--; if (depth === 0) { i++; ended = true; break; } }
+    }
+    last = ended ? i : s.length;
+    re.lastIndex = last;
+  }
+  out += s.slice(last);
+  return out.split("\n").filter(line => !isOzonNoiseLine(line)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+function peekAddressComment(raw) {
+  const m = /"address_comment"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(String(raw || ""));
+  if (!m) return "";
+  try { return JSON.parse('"' + m[1] + '"'); } catch { return m[1]; }
+}
+function courierFacingNote(comment) {  // {text, client} — что можно показать курьеру, без JSON и без денег магазина
+  const raw = String(comment || "");
+  const info = deliveryDetails(raw);
+  const text = stripOzonBlobs(info.note).trim();
+  const client = String((info.ozon && info.ozon.address_comment) || peekAddressComment(raw) || "").trim();
+  if (text && client && text === client) return {text: "", client};
+  return {text, client};
+}
+function formatCourierNote(comment) {
+  const n = courierFacingNote(comment);
+  return [n.client ? "Комментарий клиента\n" + n.client : "", n.text].filter(Boolean).join("\n\n");
 }
 
 // ---------- «Согласовал доставку» ----------

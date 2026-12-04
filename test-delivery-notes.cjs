@@ -236,8 +236,8 @@ const alW = context.alarmItem({posting: '1-1-1', cb: 'ЦБ-7', status: 'Новы
 assert.equal(alW.chips[1].v, '~12.5 кг');
 // alarm.js и страницы подключают одинаковую версию
 for (const f of ['index.html', 'courier.html', 'alarm-test.html']) assert.match(read(f), /alarm\.js\?v=39/);
-assert.match(read('sw.js'), /SW_VERSION = "v44-ozon-date"/);
-assert.match(read('sw.js'), /config\.js\?v=44/);
+assert.match(read('sw.js'), /SW_VERSION = "v46-note-fix"/);
+assert.match(read('sw.js'), /config\.js\?v=45/);
 assert.match(read('style.css'), /@media \(min-width: 1100px\)/);
 assert.match(read('index.html'), /desk-split/);
 assert.match(read('courier.html'), /min-width: 1100px/);
@@ -494,3 +494,54 @@ async function swRun(notice, {list = [ROW], hour = '2026-11-05T11:05:00Z', badge
   assert.throws(() => context.returnRowFrom(r, ''));
 }
 console.log('returns ok');
+
+{
+  const blob = 'Ozon: {"customer":"Д. Рогатин","order":"47449754-0500","created":"2026-12-02T07:40:51Z","shipment":"2026-12-02T20:00:00Z","delivery":"Алмалы","window":"03.12.2026, 00:00 — 04.12.2026, 23:59","city":"Москва","address_comment":"","warehouse":"Алмалы - Самовывоз / Доставка","related":"","barcodes":"","products":[{"name":"Керамогранит 60x120 глянцевый для пола и стен, 2 шт., 1,44 м","sku":"5586141806","offer":"VHP612037","qty":6,"kg":162}],"weight":162}';
+  const only = context.deliveryDetails(blob);
+  assert.equal(only.note, '');
+  assert.equal(only.ozon.customer, 'Д. Рогатин');
+  assert.equal(context.formatCourierNote(blob), '');
+  const n0 = context.courierFacingNote(blob);
+  assert.equal(n0.text, '');
+  assert.equal(n0.client, '');
+
+  const withClient = blob.replace('"address_comment":""', '"address_comment":"Домофон 18, звонить за час"');
+  const n1 = context.courierFacingNote(withClient);
+  assert.equal(n1.text, '');
+  assert.equal(n1.client, 'Домофон 18, звонить за час');
+  assert.equal(context.formatCourierNote(withClient), 'Комментарий клиента\nДомофон 18, звонить за час');
+  assert.equal(context.deliveryDetails(withClient).note, '');
+
+  const mixed = 'Позвонить за час\n' + blob;
+  const n2 = context.courierFacingNote(mixed);
+  assert.equal(n2.text, 'Позвонить за час');
+  assert.equal(n2.client, '');
+  assert.equal(context.deliveryDetails(mixed).note, 'Позвонить за час');
+
+  const both = 'Въезд со двора\n' + withClient;
+  const n3 = context.courierFacingNote(both);
+  assert.equal(n3.text, 'Въезд со двора');
+  assert.equal(n3.client, 'Домофон 18, звонить за час');
+
+  const wrapped = 'Ozon: {"customer":"Тест",\n"address_comment":"Оставить у охраны",\n"products":[]}';
+  assert.equal(context.deliveryDetails(wrapped).ozon.address_comment, 'Оставить у охраны');
+  assert.equal(context.deliveryDetails(wrapped).note, '');
+  assert.equal(context.courierFacingNote(wrapped).client, 'Оставить у охраны');
+
+  const truncated = 'Ozon: {"customer":"Тест","address_comment":"Код 4512","products":[{"name":"Кер...';
+  assert.equal(context.deliveryDetails(truncated).note, '');
+  assert.equal(context.courierFacingNote(truncated).client, 'Код 4512');
+  assert.equal(context.formatCourierNote(truncated + '\nЖивая пометка'), 'Комментарий клиента\nКод 4512\n\nЖивая пометка');
+  assert.equal(context.deliveryDetails(truncated + '\nЖивая пометка').note, 'Живая пометка');
+
+  const mid = 'До JSON Ozon: {"customer":"X","address_comment":""} и после';
+  assert.doesNotMatch(context.stripOzonBlobs(mid), /Ozon:|customer/);
+  assert.match(context.stripOzonBlobs(mid), /До JSON/);
+  assert.match(context.stripOzonBlobs(mid), /и после/);
+
+  assert.doesNotMatch(context.formatCourierNote(blob), /162|sku|47449754|financial|₽|price/i);
+  const courierSrc = read('courier.html');
+  assert.doesNotMatch(courierSrc, /info\.note \|\| \(r\.comment/);
+  assert.match(courierSrc, /noteBlock\(r\.comment/);
+  console.log('courier ozon note hidden ok');
+}

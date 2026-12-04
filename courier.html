@@ -44,7 +44,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg{animation:none}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=48">
+<link rel="stylesheet" href="style.css?v=49">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -107,7 +107,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=44"></script>
+<script src="config.js?v=45"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -214,7 +214,6 @@ function card(r, next, n) {
   const info = deliveryDetails(r.comment), {tel} = telOf(r);
   let foreman = "";
   try { foreman = foremanPhone(info.foreman); } catch {}
-  const note = info.note || (r.comment && !info.note && !info.time && !info.foreman ? r.comment : "");
   const badgeTxt = done ? r.status : whenText(r);
   const agreeRow = done ? "" : a
     ? `<div class="agree">${ic("checkc")}<span class="tx">Согласовано с ${e(a.who)}ом<small>${a.slot ? "интервал " + e(slotLabel(a.slot)) + " · " : ""}${e(a.day === todayStr().slice(0, 5) ? "сегодня в " + a.time : a.day + " в " + a.time)}${ozMark(r)}</small></span></div>`
@@ -228,7 +227,7 @@ ${stepsHtml(r)}
 ${agreeRow}
 <div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
 <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
-${note ? `<div class="note">${ic("note")}<span>${e(note)}</span></div>` : ""}
+${noteBlock(r.comment, "note")}
 ${done ? `<div class="done-line">${ic("checkc")}Доставлен${r.delivered_at ? " " + e(r.delivered_at) : ""}</div>` : `<div class="pa calls-${calls.length}">
 ${calls.join("")}
 <button type="button" class="${a ? "soft" : "tint"} full btn-agree" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить согласование" : "Согласовал доставку"}</button>
@@ -275,6 +274,13 @@ function openAgreeSheet(posting) {
 const ozMark = r => { const o = courierNotes(r.courier_comment).ozdate; return o && o.date === r.date ? " · в Ozon ✓" : ""; };
 async function ozLoadSlots() { return; }  // отключено
 async function ozPushDate() { return {kind: "skip"}; }  // отключено
+function noteBlock(comment, cls) {  // пометка курьеру: без JSON Ozon; address_comment — как «Комментарий клиента»
+  const n = courierFacingNote(comment);
+  const bits = [];
+  if (n.client) bits.push(`<span><small>Комментарий клиента</small>${e(n.client)}</span>`);
+  if (n.text) bits.push(`<span>${e(n.text)}</span>`);
+  return bits.length ? `<div class="${cls}">${ic("note")}${bits.join("")}</div>` : "";
+}
 
 // «⋯» курьера: дата, комментарий, прораб, другие карты; владельцу ещё правка и напоминание
 function openCSheet(posting) {
@@ -326,7 +332,7 @@ ${f("packs", "Упаковки", r.packs)}
 ${f("unload", "Разгрузка", r.unload, 'placeholder="Нет / Лифт, эт. 5 / Лестница, эт. 2"')}
 ${f("delivery", "Доставка, ₽", r.delivery, 'inputmode="numeric"')}
 ${f("lift", "Подъём, ₽", r.lift, 'inputmode="numeric"')}
-<label class="ef wide"><span>Пометка для курьера</span><textarea name="note" rows="2">${e(info.note)}</textarea></label>
+<label class="ef wide"><span>Пометка для курьера</span><textarea name="note" rows="2">${e(stripOzonBlobs(info.note))}</textarea></label>
 <label class="ef wide"><span>Комментарий курьера</span><textarea name="courier_comment" rows="2">${e(r.courier_comment)}</textarea></label>
 <p class="mut wide">${r.lat && r.lon ? ic("pin") + "Точка на карте есть" : ic("pin") + "Нет точки на карте"} — при смене адреса координаты найдутся заново</p>
 <div class="actions wide"><button>Сохранить</button><button type="button" class="ghost" data-cancel>Отмена</button></div>
@@ -628,7 +634,6 @@ function mcardHtml(r, n) {
   try { foreman = foremanPhone(info.foreman); } catch {}
   const call = tel || (foreman ? "tel:" + foreman : "");
   const fresh = r.status === "Новый" && !isAccepted(r) && !ackGet()[r.posting];
-  const note = info.note || (r.comment && !info.note && !info.time && !info.foreman ? r.comment : "");
   const second = fresh ? `<button type="button" class="ok" data-maccept="${e(r.posting)}">${ic("check")}Принял</button>`
     : `<button type="button" class="${a ? "soft" : "tint"}" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить" : "Согласовал"}</button>`;
   return `<div class="order mc ${stCls(r)}" data-posting="${e(r.posting)}">
@@ -638,7 +643,7 @@ function mcardHtml(r, n) {
 <button type="button" class="mc-x" data-mclose aria-label="Закрыть карточку">${ic("x")}</button></div>
 <div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
 <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
-${note ? `<div class="mc-note">${ic("note")}<span>${e(note)}</span></div>` : ""}
+${noteBlock(r.comment, "mc-note")}
 <div class="mc-pay"><span>Оплата за точку</span><b class="num">${rub(r.pay)}</b></div>
 ${stepsHtml(r)}
 <div class="mc-a1${call ? "" : " one"}">${call ? `<a class="btn ghost mc-call" href="${e(call)}">${ic("phone")}${tel ? "Позвонить" : "Прорабу"}</a>` : ""}
@@ -865,7 +870,7 @@ function alarmItem(r) {
     title: r.address || "Адрес уточняется", sub: r.posting,
     chips: [{k: "Везти", v: r.packs || "—"}, {k: "Вес", v: kg ? `~${kg} кг` : "—"},
       {k: "Когда", v: when, warn: !r.date}, {k: "Разгрузка", v: unloadText(r), warn: !!(r.unload && r.unload !== "Нет")}],
-    note: info.note || "", okText: "Принял"};
+    note: formatCourierNote(r.comment), okText: "Принял"};
 }
 async function sendAck(posting, at) {
   const r = ROWS.find(x => x.posting === posting);
