@@ -5,17 +5,38 @@ const VAPID_PUBLIC = "BLohqQumwjQWSNlNIYhhvMdPS-mKh26EDfLtB35KSQfhR6TivHQStDoRbT
 // text/plain — чтобы браузер не делал preflight-запрос: Apps Script на OPTIONS не отвечает
 async function sheetApi(payload) {
   if (!SCRIPT_URL) throw new Error("Таблица ещё не подключена");
-  const r = await fetch(SCRIPT_URL, {method: "POST", body: JSON.stringify(payload),
-    headers: {"Content-Type": "text/plain;charset=utf-8"}});
-  const out = await r.json();
-  if (!out.ok) throw new Error(out.error);
-  return out.result;
+  const quiet = payload && (payload.action === "ping" || payload.action === "notice");
+  if (!quiet) loadBar(true);
+  try {
+    const r = await fetch(SCRIPT_URL, {method: "POST", body: JSON.stringify(payload),
+      headers: {"Content-Type": "text/plain;charset=utf-8"}});
+    const out = await r.json();
+    if (!out.ok) throw new Error(out.error);
+    return out.result;
+  } finally { if (!quiet) loadBar(false); }
+}
+
+// Тонкая полоса загрузки сверху (переливается); при «уменьшить движение» — спокойная, без анимации
+let LOADBAR_N = 0, LOADBAR_T = 0;
+function loadBar(on) {
+  if (typeof document === "undefined") return;
+  LOADBAR_N = Math.max(0, LOADBAR_N + (on ? 1 : -1));
+  let el = document.getElementById("loadbar");
+  if (!el) {
+    if (!document.body) return;
+    el = document.createElement("div");
+    el.id = "loadbar"; el.className = "loadbar"; el.setAttribute("aria-hidden", "true"); el.innerHTML = "<i></i>";
+    document.body.appendChild(el);
+  }
+  clearTimeout(LOADBAR_T);
+  if (LOADBAR_N > 0) LOADBAR_T = setTimeout(() => el.classList.add("on"), 120);  // быстрые ответы — без мигания
+  else LOADBAR_T = setTimeout(() => el.classList.remove("on"), 180);
 }
 
 // Подробности хранятся читаемыми строками в существующем комментарии таблицы.
 // «Согласовано: прораб · 05.11 14:05 · интервал 12–14» — отметка курьера «Согласовал доставку».
 function deliveryDetails(comment) {
-  const out = {note: [], time: "", foreman: "", agreed: null, ozon: null, ret: null};
+  const out = {note: [], time: "", foreman: "", agreed: null, ozon: null, ret: null, dealer: null};
   const lines = String(comment || "").split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -26,6 +47,9 @@ function deliveryDetails(comment) {
       const got = parsePrefixedJson(lines, i, "Ozon: ");
       if (got.obj) out.ozon = got.obj;
       i = got.end;  // строка Ozon и её обрывки в пометку не попадают, даже если JSON не разобрался
+    }
+    else if (line.startsWith(DEALER_LINE)) {
+      try { out.dealer = JSON.parse(line.slice(DEALER_LINE.length)) || {}; } catch { out.dealer = out.dealer || {}; }
     }
     else if (line.startsWith(RETURN_LINE)) {
       const got = parsePrefixedJson(lines, i, RETURN_LINE);
@@ -45,7 +69,7 @@ const OZON_JSON_KEYS = "customer|order|created|shipment|delivery|window|address_
 function isOzonNoiseLine(line) {
   const s = String(line || "").trim();
   if (!s) return false;
-  if (/^(Ozon|Возврат):\s*\{/.test(s)) return true;
+  if (/^(Ozon|Возврат|Дилер):\s*\{/.test(s)) return true;
   if (/^\{[\s"{]/.test(s) && new RegExp('"(' + OZON_JSON_KEYS + ')"').test(s)) return true;
   if (/^"(customer|order|created|shipment|delivery|window|address_comment|warehouse|products|related|barcodes|sku|offer|qty|kg|dimensions|weight|name)"\s*:/.test(s)) return true;
   if (/^[\}\]]+[,\s]*$/.test(s)) return true;
@@ -55,7 +79,7 @@ function parsePrefixedJson(lines, i, prefix) {
   let chunk = String(lines[i] || "").slice(prefix.length), end = i;
   try { return {obj: JSON.parse(chunk), end}; } catch {}
   for (let j = i + 1; j < lines.length; j++) {
-    if (/^(Время доставки: |Телефон прораба: |Согласовано: |Ozon: |Возврат: )/.test(lines[j])) break;
+    if (/^(Время доставки: |Телефон прораба: |Согласовано: |Ozon: |Возврат: |Дилер: )/.test(lines[j])) break;
     if (!isOzonNoiseLine(lines[j]) && !/^\s*[{["]/.test(lines[j])) break;  // человеческую строку не проглатываем
     chunk += "\n" + lines[j];
     try { return {obj: JSON.parse(chunk), end: j}; } catch {}
@@ -236,11 +260,54 @@ function foremanPhone(value) {
   return "+" + phone;
 }
 
-function deliveryComment({note, time, foreman, agreed, ozon, ret}) {
+function deliveryComment({note, time, foreman, agreed, ozon, ret, dealer}) {
   return [String(note || "").trim(), time && "Время доставки: " + String(time).trim(),
     foreman && "Телефон прораба: " + foremanPhone(foreman), agreementLine(agreed),
-    ozon && "Ozon: " + JSON.stringify(ozon), ret && RETURN_LINE + JSON.stringify(ret)].filter(Boolean).join("\n");
+    ozon && "Ozon: " + JSON.stringify(ozon), ret && RETURN_LINE + JSON.stringify(ret),
+    dealer && DEALER_LINE + JSON.stringify(dealer)].filter(Boolean).join("\n");
 }
+
+// ---------- Дилеры: строки «DL-0001» в листе «Доставки», служебная строка «Дилер: {…}» в комментарии ----------
+const DEALER_LINE = "Дилер: ";
+const DL_UNASSIGNED = "Не назначен";
+const MAIN_COURIER = "Рашад";
+const isDealerPosting = p => /^DL-\d+$/.test(String(p || "").trim());
+const isDealerRow = r => !!r && isDealerPosting(r.posting);
+function dealerOf(r) {
+  if (!isDealerRow(r)) return null;
+  const d = deliveryDetails(r.comment).dealer || {};
+  return {id: d.id || r.posting, price: d.price === "" || d.price == null ? null : Number(d.price) || 0,
+    cash: Number(d.cash) || 0, cashDone: d.cash_done || "", check: Array.isArray(d.check) ? d.check : [],
+    want: d.want || "", sent: d.sent || r.sent || "", ordered: d.ordered || "", deadline: !!d.deadline, row: d.row || 0};
+}
+function dealerCash(r) { const d = dealerOf(r); return d && d.cash > 0 ? {sum: d.cash, done: !!d.cashDone, at: d.cashDone} : null; }
+const DL_CHECK = {date: "нет даты", date2: "две даты", phone: "телефон", address: "адрес", cash: "сумма наличных", price: "нет суммы за доставку", status: "статус"};
+function courierName(r) {
+  const c = String(r && r.courier || "").trim();
+  return c || MAIN_COURIER;
+}
+function isAssigned(r) { const c = String(r && r.courier || "").trim(); return !isDealerRow(r) || (!!c && c !== DL_UNASSIGNED); }
+// Строки одного курьера: основной получает Ozon без курьера/«Рашад» и свои дилерские; остальные — только своё
+function rowsOfCourier(rows, name, main, others) {
+  const other = others || [];
+  return (rows || []).filter(r => {
+    const c = String(r.courier || "").trim();
+    if (isDealerRow(r)) return c === name;
+    if (main) return other.indexOf(c) < 0 && !isFbsSheetRowSafe(r);
+    return c === name && !isFbsSheetRowSafe(r);
+  });
+}
+function isFbsSheetRowSafe(r) { return typeof isFbsSheetRow === "function" ? isFbsSheetRow(r) : /ППЗ/i.test(String(r && r.address || "") + String(r && r.unload || "")); }
+// Выплаты доп. курьерам записываются с префиксом «[Имя] »
+function paysOfCourier(pays, name, main, others) {
+  if (!Array.isArray(pays)) return pays;
+  return pays.filter(p => {
+    const m = /^\[([^\]]+)\]\s*/.exec(String(p.comment || ""));
+    if (!m) return main;
+    return main ? (others || []).indexOf(m[1]) < 0 : m[1] === name;
+  });
+}
+function payCommentText(p) { return String(p && p.comment || "").replace(/^\[[^\]]+\]\s*/, ""); }
 
 // Свой склад отгрузки. Координаты — опубликованная точка квартала Щитниково, вл. 3 (Балашиха).
 const DEPOT = {name: "квартал Щитниково, 3Ж", lat: 55.816013, lon: 37.844068};
@@ -317,9 +384,14 @@ function deliveryReport(rows, payments) {
     (byMonth[key] = byMonth[key] || []).push(r);
   }
   const paid = (payments || []).reduce((acc, p) => acc + num(p.amount), 0);
+  const cashRows = done.filter(r => typeof dealerCash === "function" && dealerCash(r));
+  const cashDue = cashRows.filter(r => !dealerCash(r).done);
   return {
     paid, left: sum(done).pay - paid, payments: payments || [], hasPayments: Array.isArray(payments),
     done: sum(done),
+    ozon: sum(done.filter(r => !isDealerPosting(r.posting))), dealers: sum(done.filter(r => isDealerPosting(r.posting))),
+    cash: {due: cashDue.reduce((a, r) => a + dealerCash(r).sum, 0), n: cashDue.length, rows: cashDue,
+      handed: cashRows.length - cashDue.length},
     active: sum(rows.filter(r => r.status === "Новый" || r.status === "Согласован")),
     months: Object.keys(byMonth).sort().reverse().map(k => ({
       label: k === "—" ? "без даты" : `${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}`, ...sum(byMonth[k])})),
@@ -349,9 +421,11 @@ function reportHtml(rep, opts) {
 <span class="v num ${rep.hasPayments && big === 0 ? "green" : ""}">${big < 0 ? rub(-big) + ' <small class="mut">переплата</small>' : rub(big)}</span></span><span class="more">Расчёт ›</span></summary>
 <div class="mut rdet">${rep.hasPayments ? `Начислено ${rub(rep.done.pay)} · выплачено ${rub(rep.paid)}<br>` : ""}` +
 `${plural(rep.done.n, "доставка", "доставки", "доставок")}: доставка ${rub(rep.done.delivery)} · разгрузка ${rub(rep.done.lift)}` +
+`${rep.dealers && rep.dealers.n ? `<br>Ozon ${rub(rep.ozon.pay)} · Дилеры ${rub(rep.dealers.pay)}` : ""}` +
 `${rep.active.n ? `<br>В работе: ${plural(rep.active.n, "заказ", "заказа", "заказов")} на ${rub(rep.active.pay)}` : ""}</div>
 ${rep.hasPayments ? `<h3>Выплаты</h3>${form}${pays ? `<table>${pays}</table>` : '<p class="mut">Выплат пока не записано</p>'}`
     : opts.admin ? '<p class="mut">Чтобы учитывать выплаты, обновите скрипт таблицы.</p>' : ""}
+${rep.cash && rep.cash.n ? `<div class="cashdue"><span>Наличные к сдаче</span><b class="num">${rub(rep.cash.due)}</b><small>${plural(rep.cash.n, "заказ", "заказа", "заказов")} · отдать владельцу</small></div>` : ""}
 <h3>По месяцам</h3><table>${months}</table></details>`;
 }
 
@@ -409,7 +483,12 @@ function splashHide() {
   const s = typeof document !== "undefined" && document.getElementById("splash");
   if (!s || s.classList.contains("out")) return;
   const wait = Math.max(0, 700 - performance.now());
-  setTimeout(() => { s.classList.add("out"); setTimeout(() => s.remove(), 500); }, wait);
+  setTimeout(() => { s.classList.add("done"); setTimeout(() => { s.classList.add("out"); setTimeout(() => s.remove(), 500); }, 260); }, wait);
+}
+// Подпись под логотипом во время загрузки: «Загружаем заказы…» → «Сверяем с Ozon…»
+function splashStep(text) {
+  const t = typeof document !== "undefined" && document.querySelector("#splash .sp-sub");
+  if (t && text) t.textContent = text;
 }
 // Скелетоны повторяют настоящие карточки: hero (сумма + 3 показателя) и карточка заказа (бейдж, адрес, факты, кнопки)
 function skelHero() {
@@ -520,6 +599,8 @@ function pullToRefresh(onRefresh) {
 
 // ---------- единые линейные иконки (вместо эмодзи: одинаково выглядят на iPhone и Android) ----------
 const ICONS = {
+  cash: "M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 10v4M17.5 10v4",
+  store: "M4 10v10h16V10M3 10l2-6h14l2 6zM3 10h18M10 20v-5h4v5",
   phone: "M20.5 16.4v2.7a1.8 1.8 0 0 1-2 1.8 17.8 17.8 0 0 1-7.8-2.8 17.5 17.5 0 0 1-5.4-5.4A17.8 17.8 0 0 1 2.5 4.9a1.8 1.8 0 0 1 1.8-2h2.7a1.8 1.8 0 0 1 1.8 1.6c.1.9.3 1.7.6 2.5a1.8 1.8 0 0 1-.4 1.9L7.9 10a14.4 14.4 0 0 0 5.4 5.4l1.1-1.1a1.8 1.8 0 0 1 1.9-.4c.8.3 1.6.5 2.5.6a1.8 1.8 0 0 1 1.6 1.9z",
   bell: "M6.5 9a5.5 5.5 0 0 1 11 0c0 6 2.5 7.5 2.5 7.5H4s2.5-1.5 2.5-7.5M10.2 20a2 2 0 0 0 3.6 0",
   edit: "M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 8l2 2",

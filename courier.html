@@ -36,15 +36,23 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 :root[data-theme="dark"] .sp-truck{color:#6F8BFF}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sp-truck{color:#6F8BFF}}
 .sp-truck svg{width:30px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;animation:sp-bump .3s ease-in-out infinite alternate}
+.sp-bar{position:relative;margin-top:28px;width:176px;height:6px;border-radius:6px;background:rgba(124,129,139,.18);overflow:hidden}
+.sp-bar i{position:absolute;left:0;top:0;bottom:0;width:8%;border-radius:inherit;background:linear-gradient(90deg,#5C7CFA,#3B5BDB);overflow:hidden;animation:sp-grow 7s cubic-bezier(.1,.7,.2,1) forwards}
+.sp-bar i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);transform:translateX(-100%);animation:sp-shim 1.25s ease-in-out infinite}
+#splash.done .sp-bar i{animation:none;width:100%;transition:width .35s ease-out}
+:root[data-theme="dark"] .sp-bar i{background:linear-gradient(90deg,#8FA5FF,#6F8BFF)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sp-bar i{background:linear-gradient(90deg,#8FA5FF,#6F8BFF)}}
+@keyframes sp-grow{0%{width:8%}40%{width:52%}100%{width:86%}}
+@keyframes sp-shim{to{transform:translateX(100%)}}
 @keyframes sp-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
 @keyframes sp-ring{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.75);opacity:0}}
 @keyframes sp-dash{to{background-position:-18px 0}}
 @keyframes sp-drive{0%{transform:translateX(-34px)}50%{transform:translateX(69px)}100%{transform:translateX(172px)}}
 @keyframes sp-bump{to{transform:translateY(-1.5px)}}
-@media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg{animation:none}
+@media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=49">
+<link rel="stylesheet" href="style.css?v=50">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -53,7 +61,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <div id="splash" role="status" aria-live="polite" aria-label="Загрузка"><div class="sp-in">
 <div class="sp-logo" aria-hidden="true">А</div>
 <div class="sp-name">Алмалы Доставка</div><div class="sp-sub">Загружаем доставки…</div>
-<div class="sp-road" aria-hidden="true"><div class="sp-truck"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h8A1.5 1.5 0 0 1 14 6.5V16H3zM14 9h3.6a1 1 0 0 1 .8.4l2.4 3.1a1 1 0 0 1 .2.6V16h-7M7.5 18.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM16.5 18.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></div></div>
+<div class="sp-bar" aria-hidden="true"><i></i></div>
 </div></div>
 <script>setTimeout(function () { if (window.splashHide) splashHide(); else { var s = document.getElementById("splash"); if (s) s.remove(); } }, 10000);  // страховка: заставка не дольше 10 с</script>
 <header class="hdr"><div class="bar">
@@ -72,7 +80,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <div id="mapbox" hidden>
 <div id="map" role="region" aria-label="Карта доставок"></div>
 <div class="map-load" id="mapLoad" role="status"><i></i><span>Загружаем карту…</span></div>
-<div class="mtop"><div class="mleg" aria-label="Цвета меток"><span><i class="st-n"></i>Новый</span><span><i class="st-g"></i>Согласован</span><span id="mlegRet" hidden><i class="st-r"></i>Возврат</span></div>
+<div class="mtop"><div class="mleg" aria-label="Цвета меток"><span><i class="st-n"></i>Новый</span><span><i class="st-g"></i>Согласован</span><span id="mlegRet" hidden><i class="st-r"></i>Возврат</span><span id="mlegDl" hidden><i class="st-d"></i>Дилер</span></div>
 <div class="mctl"><button type="button" class="mbtn" data-mfit aria-label="Показать все точки" title="Все точки"><span data-ico="fit"></span></button><button type="button" class="mbtn" data-mme aria-label="Где я" title="Где я"><span data-ico="locate"></span></button></div></div>
 <div class="mcard" id="mcard" aria-live="polite"></div>
 <section class="msheet" id="msheet" data-state="peek" aria-label="Остановки маршрута">
@@ -90,6 +98,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
     <div class="modal-body">
       <label class="chk"><input type="checkbox" id="chk-intact" checked><span>Плитка проверена, битых коробок нет</span></label>
       <label class="chk"><input type="checkbox" id="chk-lift" checked><span id="chk-lift-label">Подъём / разгрузка выполнены полностью</span></label>
+      <label class="chk chk-cash" id="chk-cash-row" hidden><input type="checkbox" id="chk-cash"><span id="chk-cash-label">Взял наличные</span></label>
       <div class="sum" id="modal-c-sum" style="margin:0"></div>
     </div>
     <div class="actions">
@@ -107,7 +116,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=45"></script>
+<script src="config.js?v=46"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -121,7 +130,8 @@ const KEY = IS_ADMIN ? ADMIN_KEY : new URLSearchParams(location.search).get("k")
 const STATUSES = ["Новый", "Согласован", "Доставлен", "Отменён"];
 const FOCUS = new URLSearchParams(location.search).get("o");
 const BADGE = {"Новый": "ship", "Согласован": "way", "Доставлен": "done"};
-let ROWS = [], PAYS = null, PAYS_ERR = "", TAB = "today", OPEN = null, SHEET = null;
+let ROWS = [], PAYS = null, PAYS_ERR = "", TAB = "today", OPEN = null, SHEET = null, ME_NAME = "";
+function drawWho() { const b = document.querySelector(".brandbar span"); if (b && ME_NAME) b.textContent = "курьер · " + ME_NAME; }
 const todayStr = () => new Date().toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit", year: "numeric"});
 
 const toIso = d => { const m = /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(d || ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
@@ -208,7 +218,7 @@ function card(r, next, n) {
     const acts = done ? "" : `<span class="crow-act">${tel ? `<a class="crow-btn" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}</a>` : ""}<a class="crow-btn" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener" aria-label="Маршрут">${ic("nav")}</a></span>`;
     return `<div class="crow${r.posting === FOCUS ? " hl" : ""}" data-row="${e(r.posting)}">${mark}` +
       `<button type="button" class="crow-hit" data-row="${e(r.posting)}"><span class="crow-main"><b>${e(r.address || r.cb)}</b>` +
-      `<span class="mut">${e(r.cb)} · ${e(r.packs || "—")} · ${e(whenText(r) || state)}</span></span>` +
+      `<span class="mut">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")} · ${e(whenText(r) || state)}${done ? "" : cashBlock(r, true)}</span></span>` +
       `<span class="crow-pay num">${rub(r.pay)}</span></button>${acts}</div>`;
   }
   const info = deliveryDetails(r.comment), {tel} = telOf(r);
@@ -222,7 +232,8 @@ function card(r, next, n) {
     tel ? `<a class="btn ghost btn-call" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}Клиенту</a>` : ""].filter(Boolean);
   return `<div class="card order open pt${next && !done ? " is-next" : ""}${r.posting === FOCUS ? " hl" : ""}" data-posting="${e(r.posting)}">
 <div class="ph"><div class="r next-head">${n ? `<span class="next-n ${pinCls}">${n}</span>` : ""}<div class="grow">${next && !done ? `<span class="nextk">Следующий заказ</span>` : `<span class="badge ${done ? "done" : "way plain"}">${done ? ic("check") : ic("clock")}${e(badgeTxt)}</span>`}</div><span class="pay">${rub(r.pay)}</span><button type="button" class="more-btn" data-mmore="${e(r.posting)}" aria-label="Все действия с заказом">${ic("more")}</button></div>
-<div class="addr">${e(r.address)}</div><div class="pn" style="margin-top:4px">${next && !done ? `${e(badgeTxt)} · ` : ""}${e(r.cb)} · ${e(r.packs || "—")}${kg ? " · ~" + kg + " кг" : ""}</div></div>
+<div class="addr">${e(r.address)}</div><div class="pn" style="margin-top:4px">${srcTag(r)}${next && !done ? `${e(badgeTxt)} · ` : ""}${e(r.cb)} · ${e(r.packs || "—")}${kg ? " · ~" + kg + " кг" : ""}</div></div>
+${cashBlock(r)}
 ${stepsHtml(r)}
 ${agreeRow}
 <div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
@@ -274,6 +285,14 @@ function openAgreeSheet(posting) {
 const ozMark = r => { const o = courierNotes(r.courier_comment).ozdate; return o && o.date === r.date ? " · в Ozon ✓" : ""; };
 async function ozLoadSlots() { return; }  // отключено
 async function ozPushDate() { return {kind: "skip"}; }  // отключено
+// Источник заказа и наличные от клиента (заказы дилеров). Цену дилера сервер курьеру не отдаёт.
+function srcTag(r) { return isDealerRow(r) ? '<span class="src dl">Дилер</span>' : '<span class="src oz">Ozon</span>'; }
+function cashBlock(r, compact) {
+  const c = dealerCash(r);
+  if (!c) return "";
+  if (compact) return `<span class="cash-chip${c.done ? " done" : ""}">${ic("cash", "s")}${rub(c.sum)}</span>`;
+  return `<div class="cash-big${c.done ? " done" : ""}" role="note">${ic("cash")}<div><small>${c.done ? "Наличные сданы" : "Взять наличными"}</small><b class="num">${rub(c.sum)}</b></div></div>`;
+}
 function noteBlock(comment, cls) {  // пометка курьеру: без JSON Ozon; address_comment — как «Комментарий клиента»
   const n = courierFacingNote(comment);
   const bits = [];
@@ -411,6 +430,7 @@ function draw(anim) {
         <div><div class="db-k">${plural(active.length, "точка в работе", "точки в работе", "точек в работе")}</div><div class="db-v">${todayDone.length} сдано сегодня · ${rub(earnedToday)}</div></div>
         <div class="db-pay"><div class="db-k">${PAYS_ERR ? "Выплаты" : label}</div>${PAYS_ERR ? `<button type="button" class="soft" data-pay-retry>Повторить</button>` : `<div class="db-v">${rub(Math.abs(owed))}</div>`}</div>
         ${isOver ? `<div class="db-warn">Перегруз: ${leftKg} кг из 1 500 · ${leftPacks} уп</div>` : `<div class="db-meta">${leftPacks} уп · ${leftKg} кг</div>`}
+        ${rep.cash && rep.cash.n ? `<div class="db-cash">${ic("cash", "s")}Наличные к сдаче владельцу · <b class="num">${rub(rep.cash.due)}</b></div>` : ""}
       </div>`;
     }
   }
@@ -575,10 +595,11 @@ function pinEl(cls, html, title) {
 }
 function drawPins(order) {
   if ($("mlegRet")) $("mlegRet").hidden = !order.some(({r}) => isReturnRow(r));
+  if ($("mlegDl")) $("mlegDl").hidden = !order.some(({r}) => isDealerRow(r));
   PINS.forEach(m => m.remove());
   PINS = order.map(({r, ll}, i) => {
     const on = r.posting === SEL;
-    const el = pinEl("pin-w", `<div class="pin ${stCls(r)}${on ? " on" : ""}"><i class="pin-pulse"></i><div class="pin-h"><b>${isReturnRow(r) ? "↩" : i + 1}</b></div><i class="pin-s"></i></div>`, `${i + 1}. ${r.cb} · ${r.address}`);
+    const el = pinEl("pin-w", `<div class="pin ${stCls(r)}${isDealerRow(r) ? " dl" : ""}${on ? " on" : ""}"><i class="pin-pulse"></i><div class="pin-h"><b>${isReturnRow(r) ? "↩" : i + 1}</b></div><i class="pin-s"></i></div>`, `${i + 1}. ${r.cb} · ${r.address}`);
     el.style.zIndex = on ? 1000 : 100 - i;
     el.addEventListener("click", ev => { ev.stopPropagation(); pickStop(r.posting); });
     el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pickStop(r.posting); } });
@@ -638,12 +659,13 @@ function mcardHtml(r, n) {
     : `<button type="button" class="${a ? "soft" : "tint"}" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить" : "Согласовал"}</button>`;
   return `<div class="order mc ${stCls(r)}" data-posting="${e(r.posting)}">
 <div class="mc-h"><span class="mc-n">${n}</span><div class="grow"><div class="mc-k"><span class="mc-st">${e(stText(r))}</span><span class="num">${e(shortDate(whenText(r)))}</span></div>
-<div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${e(r.cb)} · ${e(r.packs || "—")}${kg ? " · ~" + kg + " кг" : ""}</div></div>
+<div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")}${kg ? " · ~" + kg + " кг" : ""}</div></div>
 <button type="button" class="ghost sq" data-mmore="${e(r.posting)}" aria-label="Все действия с заказом">${ic("more")}</button>
 <button type="button" class="mc-x" data-mclose aria-label="Закрыть карточку">${ic("x")}</button></div>
 <div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
 <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
 ${noteBlock(r.comment, "mc-note")}
+${cashBlock(r)}
 <div class="mc-pay"><span>Оплата за точку</span><b class="num">${rub(r.pay)}</b></div>
 ${stepsHtml(r)}
 <div class="mc-a1${call ? "" : " one"}">${call ? `<a class="btn ghost mc-call" href="${e(call)}">${ic("phone")}${tel ? "Позвонить" : "Прорабу"}</a>` : ""}
@@ -656,7 +678,7 @@ function stopHtml(r, n, leg) {
   const on = r.posting === SEL;
   const meta = [shortDate(whenText(r)), r.unload && r.unload !== "Нет" ? "разгрузка: " + r.unload : "без разгрузки"].filter(Boolean).join(" · ");
   return `<li><button type="button" class="mstop ${n ? stCls(r) : "st-x"}${on ? " on" : ""}" ${n ? `data-mpick` : `data-mmore`}="${e(r.posting)}" aria-pressed="${on}">
-<span class="mn">${n || ic("pin", "s")}</span><span class="ms-main"><b>${e(r.cb)} · ${e(r.packs || "—")}</b><span class="ms-ad">${e(r.address || "Адрес уточняется")}</span><span class="ms-mt">${e(meta)}</span></span>
+<span class="mn">${n || ic("pin", "s")}</span><span class="ms-main"><b>${isDealerRow(r) ? '<span class="src dl">Дилер</span>' : ""}${e(r.cb)} · ${e(r.packs || "—")}${cashBlock(r, true)}</b><span class="ms-ad">${e(r.address || "Адрес уточняется")}</span><span class="ms-mt">${e(meta)}</span></span>
 <span class="ms-r"><b class="num">${rub(r.pay)}</b>${leg ? `<span>${leg}</span>` : ""}</span></button></li>`;
 }
 
@@ -824,7 +846,9 @@ async function flushPending() {
 
 async function load() {
   try {
-    const rows = rashadDeliveries(await api({action: "list"}));
+    let rows = rashadDeliveries(await api({action: "list"}));
+    if (IS_ADMIN) rows = rows.filter(r => !isDealerRow(r) ? !r.courier || r.courier === MAIN_COURIER : r.courier === MAIN_COURIER);
+    if (!ME_NAME) api({action: "me"}).then(m => { ME_NAME = m && m.name || MAIN_COURIER; drawWho(); }).catch(() => { ME_NAME = MAIN_COURIER; });
     ROWS = applyPending(rows);
     PAYS_ERR = "";
     try { PAYS = await api({action: "payments"}); }
@@ -1002,6 +1026,11 @@ function openDoneModal(post, btn) {
   $("modal-c-sum").innerHTML = `<div class="grow"><div class="k">Оплата за доставку</div><div class="v num">${rub(r.pay)}</div></div><div class="pn" style="text-align:right">владелец получит<br>уведомление</div>`;
   $("chk-intact").checked = true;
   $("chk-lift").checked = true;
+  const cash = dealerCash(r);
+  $("chk-cash-row").hidden = !cash;
+  $("chk-cash").checked = false;
+  if (cash) $("chk-cash-label").innerHTML = `Взял наличными <b class="num">${rub(cash.sum)}</b>`;
+  $("modal-c-confirm").disabled = !!cash;
   $("modal-courier-done").hidden = false;
 }
 function closeDoneModal() {
@@ -1020,6 +1049,7 @@ if ($("modal-c-confirm")) {
     save(post, {status: "Доставлен"}, btn);
   };
 }
+if ($("chk-cash")) $("chk-cash").onchange = () => { $("modal-c-confirm").disabled = !$("chk-cash").checked; };
 if ($("modal-c-close")) $("modal-c-close").onclick = closeDoneModal;
 if ($("modal-c-cancel")) $("modal-c-cancel").onclick = closeDoneModal;
 

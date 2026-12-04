@@ -36,16 +36,24 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 :root[data-theme="dark"] .sp-truck{color:#6F8BFF}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sp-truck{color:#6F8BFF}}
 .sp-truck svg{width:30px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;animation:sp-bump .3s ease-in-out infinite alternate}
+.sp-bar{position:relative;margin-top:28px;width:176px;height:6px;border-radius:6px;background:rgba(124,129,139,.18);overflow:hidden}
+.sp-bar i{position:absolute;left:0;top:0;bottom:0;width:8%;border-radius:inherit;background:linear-gradient(90deg,#5C7CFA,#3B5BDB);overflow:hidden;animation:sp-grow 7s cubic-bezier(.1,.7,.2,1) forwards}
+.sp-bar i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);transform:translateX(-100%);animation:sp-shim 1.25s ease-in-out infinite}
+#splash.done .sp-bar i{animation:none;width:100%;transition:width .35s ease-out}
+:root[data-theme="dark"] .sp-bar i{background:linear-gradient(90deg,#8FA5FF,#6F8BFF)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .sp-bar i{background:linear-gradient(90deg,#8FA5FF,#6F8BFF)}}
+@keyframes sp-grow{0%{width:8%}40%{width:52%}100%{width:86%}}
+@keyframes sp-shim{to{transform:translateX(100%)}}
 @keyframes sp-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
 @keyframes sp-ring{0%{transform:scale(1);opacity:.9}100%{transform:scale(1.75);opacity:0}}
 @keyframes sp-dash{to{background-position:-18px 0}}
 @keyframes sp-drive{0%{transform:translateX(-34px)}50%{transform:translateX(69px)}100%{transform:translateX(172px)}}
 @keyframes sp-bump{to{transform:translateY(-1.5px)}}
-@media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg{animation:none}
+@media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=44">
-<link rel="stylesheet" href="manager.css?v=6">
+<link rel="stylesheet" href="style.css?v=45">
+<link rel="stylesheet" href="manager.css?v=7">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -54,13 +62,14 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <div id="splash" role="status" aria-live="polite" aria-label="Загрузка"><div class="sp-in">
 <div class="sp-logo" aria-hidden="true">А</div>
 <div class="sp-name">Алмалы Доставка</div><div class="sp-sub">Загружаем заказы…</div>
-<div class="sp-road" aria-hidden="true"><div class="sp-truck"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h8A1.5 1.5 0 0 1 14 6.5V16H3zM14 9h3.6a1 1 0 0 1 .8.4l2.4 3.1a1 1 0 0 1 .2.6V16h-7M7.5 18.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM16.5 18.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></div></div>
+<div class="sp-bar" aria-hidden="true"><i></i></div>
 </div></div>
 <script>setTimeout(function () { if (window.splashHide) splashHide(); else { var s = document.getElementById("splash"); if (s) s.remove(); } }, 10000);  // страховка: заставка не дольше 10 с</script>
 <aside class="m-side" aria-label="Разделы">
   <div class="m-brand"><div class="logo" aria-hidden="true">А</div><div><b>Алмалы</b><span>Доставка · менеджер</span></div></div>
   <nav class="m-sidenav">
     <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Заказы<i class="m-badge" data-badge hidden></i></button>
+    <button type="button" data-view="dealers"><span data-ic="store"></span>Дилеры<i class="m-badge" data-dbadge hidden></i></button>
     <button type="button" data-view="map"><span data-ic="map"></span>Карта</button>
     <button type="button" data-view="courier"><span data-ic="truck"></span>Курьер</button>
     <button type="button" data-view="settings"><span data-ic="settings"></span>Настройки</button>
@@ -85,6 +94,10 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
     <input id="accessLink" placeholder="Ссылка доступа" autocomplete="off" aria-label="Ссылка доступа к доставкам">
     <button class="m-btn tint">Подключить</button>
   </form></section>
+<section class="m-card d-setcard" id="dealerSet"><h2 class="m-card-t"><span data-ic="store"></span>Раздел «Дилеры»</h2>
+  <p class="m-hint">Заказы из таблицы « Заказы Дилеры» подтягиваются автоматически каждые 5 минут. Отметка «Доставлено» сама пишется в колонку «Статус / Курьер».</p>
+  <div class="m-inline"><a class="m-btn ghost" id="dlTableLink" href="#" target="_blank" rel="noopener" hidden><span data-ic="link"></span>Таблица дилеров</a>
+  <button type="button" class="m-btn ghost danger d-only" data-dlogout><span data-ic="x"></span>Выйти на этом устройстве</button></div></section>
 <section class="m-card" id="ownerNotif"><h2 class="m-card-t"><span data-ic="bell"></span>Уведомления о курьере</h2>
   <p class="m-hint" id="ownerNotifState">Придут, когда курьер поставит дату, согласует доставку, напишет комментарий или нажмёт «Доставлено».</p>
   <div class="m-inline"><button type="button" class="m-btn pri" id="ownerNotifBtn"><span data-ic="bell"></span>Включить</button>
@@ -144,6 +157,19 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   <div id="orders"></div>
   </div>
 </section>
+<section class="m-pane m-dealers" data-pane="dealers" aria-label="Заказы дилеров">
+  <div class="d-head" id="dHead" hidden>
+    <div id="dKpis"></div>
+    <div class="d-bar">
+      <form class="m-search d-search" role="search" onsubmit="return false"><span data-ic="search"></span>
+        <input id="dFind" type="search" placeholder="ЦБ, адрес, телефон, курьер" aria-label="Найти заказ дилера" autocomplete="off"></form>
+      <button type="button" class="m-btn ghost sm" data-dsync title="Сверить с таблицей дилеров сейчас" aria-label="Сверить с таблицей дилеров"><span data-ic="refresh"></span>Сверить с таблицей</button>
+    </div>
+    <div class="m-chips d-filters" id="dFilters" role="tablist" aria-label="Фильтр заказов дилеров"></div>
+    <div class="d-sync mut" id="dSync"></div>
+  </div>
+  <div id="dList"></div>
+</section>
 <section class="m-pane m-courier" data-pane="courier">
   <div id="rashadCard"></div>
   <div id="report"></div>
@@ -187,17 +213,19 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </main>
 <nav class="m-nav" aria-label="Разделы"><div class="m-nav-in">
   <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Заказы<i class="m-badge" data-badge hidden></i></button>
+  <button type="button" data-view="dealers"><span data-ic="store"></span>Дилеры<i class="m-badge" data-dbadge hidden></i></button>
   <button type="button" data-view="map"><span data-ic="map"></span>Карта</button>
   <button type="button" data-view="courier"><span data-ic="truck"></span>Курьер</button>
   <button type="button" data-view="settings"><span data-ic="settings"></span>Ещё</button>
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=45"></script>
+<script src="config.js?v=46"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
+<script src="dealers.js?v=1"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -236,6 +264,7 @@ function applyAccess(hash) {
   return true;
 }
 if (applyAccess(location.hash)) history.replaceState(null, "", location.pathname);
+if (applyDealerAccess(location.hash)) history.replaceState(null, "", location.pathname);
 const ADMIN = () => store.get("dlv_admin");
 let DELIV = {};  // номер отправления → строка листа «Доставки»
 
@@ -352,6 +381,7 @@ async function sendToCourier(number, cbRaw, details) {
 }
 
 function show() {
+  if (DEALER_MODE()) { enterDealerMode(); return; }
   const has = store.get("ozon_cid") && store.get("ozon_key");
   $("keys").hidden = !!has;
   $("app").hidden = !has;
@@ -401,7 +431,10 @@ async function loadOrders(silent) {
       const r = await ozon("/v5/product/info/prices", {filter: {offer_id: offers.slice(i, i + 100), visibility: "ALL"}, limit: 100});
       for (const it of r.items) prices[it.offer_id] = it;
     }
+    splashStep("Сверяем доставки…");
     await loadDeliveries();
+    dealersFromDeliv();
+    if (!COURIERS) await loadCouriers();
     await syncDeliveredFromOzon(postings);
     await fillOzonPayCache(postings);
     await syncOzonPay(postings);
@@ -613,7 +646,7 @@ function cardState(p) {
 // ---------- карта: Рашад, точки заказов и маршрут (без точки склада) ----------
 function ownerStops() {
   const today = todayStr();
-  return Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && (r.status === "Новый" || r.status === "Согласован")
+  return Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && isMainRow(r) && (r.status === "Новый" || r.status === "Согласован")
     && r.lat && r.lon && isFinite(+r.lat) && isFinite(+r.lon) && (!r.date || r.date === today))
     .map(r => ({r, ll: [+r.lat, +r.lon]}));
 }
@@ -640,7 +673,7 @@ function mapPoints() {
     const a = (p.customer || {}).address || {};
     return a.latitude && a.longitude && isFinite(+a.latitude) ? {p, ll: [+a.latitude, +a.longitude]} : null;
   }).filter(Boolean);
-  const done = Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && r.status === "Доставлен" && String(r.delivered_at || "").includes(today.slice(0, 5))
+  const done = Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && isMainRow(r) && r.status === "Доставлен" && String(r.delivered_at || "").includes(today.slice(0, 5))
     && r.lat && r.lon && isFinite(+r.lat)).map(r => ({r, ll: [+r.lat, +r.lon]}));
   return {start, stops, toSend, done};
 }
@@ -654,6 +687,7 @@ function pinEl(kind, label, title, big) {
   return el;
 }
 function openByPosting(posting) {
+  if (isDealerPosting(posting)) { openDealer(posting); return; }
   if (isReturnPosting(posting)) { showReturn(posting); return; }
   const idx = ORDERS.findIndex(p => p.posting_number === posting);
   if (idx >= 0) openSheet(idx);
@@ -1397,7 +1431,7 @@ function drawCourier() {
   if (!el) return;
   if (!(ADMIN() && SCRIPT_URL)) { el.innerHTML = `<div class="m-empty"><div class="m-empty-ic">${ic("link")}</div><b>Таблица доставок не подключена</b><p>Вставьте ссылку доступа в настройках.</p><button type="button" class="m-btn tint" data-view="settings">Открыть настройки</button></div>`; return; }
   const latest = RASHAD && RASHAD.latest, on = rashadOnline(latest), today = todayStr();
-  const rows = rashadDeliveries(Object.values(DELIV || {}));
+  const rows = Object.values(DELIV || {}).filter(isMainRow);
   let active = 0, accepted = 0, agreed = 0, enroute = 0, onsite = 0, doneToday = 0, kg = 0;
   for (const r of rows) {
     if (r.status === "Доставлен" && String(r.delivered_at || "").includes(today.slice(0, 5))) doneToday++;
@@ -1436,24 +1470,35 @@ function rashadOrdersHtml() {  // заказы у Рашада с текущим
       `<span class="m-brow-s"><b>${e(f.now.label)}</b><small>${e(f.now.when || "")}</small></span><span class="m-brow-bar"><i style="--p:${f.cur / 6}"></i></span></button></li>`;
   }).join("")}</ul></section>`;
 }
+let PAY_C = "";  // выбранный курьер в «Выплатах» (пусто — основной)
 function payoutsHtml() {
   if (PAYS_ERR) return `<section class="m-card m-errcard" role="alert"><div class="m-empty-ic red">${ic("alert")}</div><b>Не удалось загрузить выплаты</b>
     <p>Таблица сейчас не ответила. Суммы не показываем, чтобы не перепутать начисленное с остатком к оплате.</p>
     <button type="button" class="m-btn pri" data-pay-retry>${ic("refresh")}Повторить</button></section>`;
-  const rep = deliveryReport(rashadDeliveries(Object.values(DELIV)), PAYS);
+  const list = courierList(), name = list.some(c => c.name === PAY_C) ? PAY_C : mainCourier();
+  const isMain = !!(list.find(c => c.name === name) || {main: true}).main;
+  const rows = rowsOfCourier(Object.values(DELIV), name, isMain, otherCouriers());
+  const rep = deliveryReport(rows, paysOfCourier(PAYS, name, isMain, otherCouriers()));
   const left = rep.hasPayments ? rep.left : rep.done.pay;
   const today = new Date().toISOString().slice(0, 10);
-  const pays = [...rep.payments].reverse().map(p => `<li><div><b>${rub(num(p.amount))}</b><small>${e(p.date)}${p.comment ? " · " + e(p.comment) : ""}</small></div>` +
+  const pays = [...rep.payments].reverse().map(p => `<li><div><b>${rub(num(p.amount))}</b><small>${e(p.date)}${payCommentText(p) ? " · " + e(payCommentText(p)) : ""}</small></div>` +
     `${p.id ? `<button type="button" class="m-del" data-unpay="${e(p.id)}" aria-label="Удалить выплату">${ic("x", "s")}</button>` : ""}</li>`).join("");
   const months = rep.months.map(m => `<li><div><b>${e(m.label)}</b><small>${plural(m.n, "доставка", "доставки", "доставок")} · доставка ${rub(m.delivery)} · подъём ${rub(m.lift)}</small></div><b>${rub(m.pay)}</b></li>`).join("");
-  return `<section class="m-card m-payouts">
-    <div class="m-card-h"><h2>Выплаты Рашаду</h2>${rep.active.n ? `<span class="mut">в работе ${rub(rep.active.pay)}</span>` : ""}</div>
+  const tabs = list.length > 1 ? `<div class="m-chips d-ctabs" role="tablist" aria-label="Курьер">${list.map(c => `<button type="button" role="tab" aria-selected="${c.name === name}" data-payc="${e(c.name)}"><i class="m-ava sm">${e(c.name.slice(0, 1))}</i>${e(c.name)}</button>`).join("")}</div>` : "";
+  const cash = rep.cash && rep.cash.n ? `<div class="d-cashdue"><div class="d-cd-h">${ic("cash")}<div><span>Наличные к сдаче</span><b class="num">${rub(rep.cash.due)}</b></div></div>
+    <ul class="m-rows">${rep.cash.rows.map(r => `<li><div><b>${e(r.cb)}</b><small>${e(shortDate(r.date || ""))} · ${e(addrParts(r.address || "")[0])}</small></div><b class="num">${rub(dealerCash(r).sum)}</b><button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("check")}Сдал</button></li>`).join("")}</ul></div>` : "";
+  return `${tabs}<section class="m-card m-payouts">
+    <div class="m-card-h"><h2>Выплаты ${e(name === MAIN_COURIER ? "Рашаду" : name)}</h2>${rep.active.n ? `<span class="mut">в работе ${rub(rep.active.pay)}</span>` : ""}</div>
     <div class="m-money3">
       <div><span>Начислено</span><b class="money" data-count="${Math.round(rep.done.pay)}"><span>${money(rep.done.pay)}</span><small>₽</small></b></div>
       <div><span>Выплачено</span><b class="money" data-count="${Math.round(rep.paid)}"><span>${money(rep.paid)}</span><small>₽</small></b></div>
       <div class="hl ${left < 0 ? "neg" : ""}"><span>${left < 0 ? "Переплата" : "Осталось"}</span><b class="money" data-count="${Math.round(Math.abs(left))}"><span>${money(left)}</span><small>₽</small></b></div>
     </div>
+    <div class="d-split"><div><span class="src oz">Ozon</span><b class="num">${rub(rep.ozon.pay)}</b><small>${plural(rep.ozon.n, "доставка", "доставки", "доставок")}</small></div>
+      <div><span class="src dl">Дилеры</span><b class="num">${rub(rep.dealers.pay)}</b><small>${plural(rep.dealers.n, "доставка", "доставки", "доставок")}</small></div></div>
+    ${cash}
     ${rep.hasPayments ? `<form class="m-payform" data-pay>
+      <input type="hidden" name="courier" value="${e(name)}">
       <input name="amount" inputmode="numeric" placeholder="Сумма, ₽" aria-label="Сумма выплаты" required>
       <input name="date" type="date" value="${today}" aria-label="Дата выплаты">
       <input name="comment" placeholder="Комментарий, например «наличные»" aria-label="Комментарий">
@@ -1463,6 +1508,12 @@ function payoutsHtml() {
     ${months ? `<details class="m-months"><summary>${ic("cal", "s")}По месяцам${ic("chev", "s m-chev")}</summary><ul class="m-rows">${months}</ul></details>` : ""}
   </section>`;
 }
+document.addEventListener("click", ev => {
+  const b = ev.target.closest && ev.target.closest("[data-payc]");
+  if (!b) return;
+  PAY_C = b.dataset.payc;
+  drawReport();
+});
 function drawReport() {
   const open = !!document.querySelector("#report details[open]");
   $("report").innerHTML = ADMIN() && SCRIPT_URL ? payoutsHtml() : "";
@@ -1479,8 +1530,9 @@ $("report").addEventListener("submit", async ev => {
   btn.disabled = true;
   try {
     const d = f.elements;
+    const who = d.courier ? d.courier.value : "", main = !who || who === mainCourier();
     const p = await sheetApi({action: "pay", key: ADMIN(), data: {amount: d.amount.value,
-      date: d.date.value ? d.date.value.split("-").reverse().join(".") : "", comment: d.comment.value.trim()}});
+      date: d.date.value ? d.date.value.split("-").reverse().join(".") : "", comment: d.comment.value.trim(), ...(main ? {} : {courier: who})}});
     PAYS.push(p);
     drawReport();
     drawOwnerDash();
@@ -1677,9 +1729,13 @@ function drawDlvState() {
   $("dlvIc").className = "lic " + (ADMIN() ? "g" : "a");
 }
 // Разделы: «Заказы», «Карта», «Курьер», «Расчёт», «Настройки» — нижнее меню на телефоне, боковое на компьютере
-const VIEWS = {orders: "Заказы", map: "Карта", courier: "Курьер", calc: "Расчёт ₽/м²", settings: "Настройки"};
+const VIEWS = {orders: "Заказы", dealers: "Дилеры", map: "Карта", courier: "Курьер", calc: "Расчёт ₽/м²", settings: "Настройки"};
 function setView(v) {
   if (!VIEWS[v]) v = "orders";
+  if (DEALER_MODE() && v !== "settings") v = "dealers";
+  const hasOz = !!(store.get("ozon_cid") && store.get("ozon_key"));
+  if (v === "dealers") { $("app").hidden = false; $("keys").hidden = true; }
+  else if (!DEALER_MODE()) { $("app").hidden = !hasOz; $("keys").hidden = hasOz; }
   const was = document.body.dataset.view;
   document.body.dataset.view = v;
   const st = v === "settings";
@@ -1691,6 +1747,7 @@ function setView(v) {
   });
   if (st) { mountThemeSwitch($("themeSw")); drawDlvState(); }
   if (v === "courier") { drawCourier(); tickCount($("report")); }
+  if (v === "dealers") { if (DL_LOADED) drawDealers(was !== v); if (!DL_LOADED || was !== v) loadDealers(DL_LOADED); }
   if (mapVisible() && ORDERS.length) { if (was !== v) OMAP_KEY = ""; drawOwnerMap(); setTimeout(() => OMAP && OMAP.resize(), 60); }
   if (was !== v) {
     const pane = document.querySelector(`[data-pane~="${v}"]`) || $("settings");
@@ -1965,7 +2022,7 @@ $("app").addEventListener("click", async ev => {
     $("calcForm").requestSubmit();
   }
 });
-$("reload").onclick = () => busyBtn($("reload"), () => loadOrders());
+$("reload").onclick = () => busyBtn($("reload"), () => document.body.dataset.view === "dealers" ? loadDealers() : loadOrders());
 // Новые элементы главного экрана: «В работе», карта, «Показать ещё»
 $("app").addEventListener("click", ev => {
   const br = ev.target.closest("[data-board]");
@@ -2222,8 +2279,8 @@ $("searchBtn").onclick = () => {
 
 document.querySelectorAll("[data-ic]").forEach(x => { x.outerHTML = ic(x.dataset.ic); });
 show();
-if (location.hash.length > 1 && !/^#alert=/.test(location.hash)) $("n").value = decodeURIComponent(location.hash.slice(1));
-pullToRefresh(() => loadOrders(true));
+if (location.hash.length > 1 && !/^#(alert|dealer)=/.test(location.hash)) $("n").value = decodeURIComponent(location.hash.slice(1));
+pullToRefresh(() => document.body.dataset.view === "dealers" ? loadDealers(true) : loadOrders(true));
 </script>
 </body>
 </html>

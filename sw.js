@@ -1,8 +1,8 @@
 // Service worker курьера: принимает пуш без содержимого и сам собирает текст из таблицы.
 // Ключ курьера приходит в адресе регистрации: sw.js?k=…
 // Версия меняется вместе с дизайном и config.js — браузер видит новый sw.js и обновляет его (офлайн-кэша здесь нет).
-const SW_VERSION = "v46-note-fix";
-importScripts("config.js?v=45", "fbs.js?v=40");
+const SW_VERSION = "v47-dealers";
+importScripts("config.js?v=46", "fbs.js?v=40");
 const KEY = new URL(self.location).searchParams.get("k");
 const PAGE = `courier.html?k=${encodeURIComponent(KEY || "")}`;
 
@@ -43,7 +43,10 @@ function courierNote(n, row, night = isNight()) {
     icon: ICON, badge: BADGE, image: BANNER, timestamp: Date.now(),
     actions: [{action: "accept", title: "✅ Принял"}, {action: "open", title: "Открыть"}],
     data: {url, posting: n.posting || ""}};
-  return [`🚨 НОВЫЙ ЗАКАЗ${n.cb ? " · " + n.cb : ""}`, opts];
+  const dl = n.posting && typeof isDealerPosting === "function" && isDealerPosting(n.posting);
+  const cash = dl && row && typeof dealerCash === "function" ? dealerCash(row) : null;
+  if (cash && !cash.done) opts.body = `💵 Взять наличными ${Math.round(cash.sum).toLocaleString("ru-RU")} ₽\n` + opts.body;
+  return [`🚨 НОВЫЙ ЗАКАЗ${dl ? " ДИЛЕРА" : ""}${n.cb ? " · " + n.cb : ""}`, opts];
 }
 
 async function badgeCount(rows) {  // значок на иконке приложения: сколько заказов ждут «Принял» (iOS 16.4+, Android, компьютер)
