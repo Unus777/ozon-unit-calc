@@ -260,88 +260,21 @@ function openAgreeSheet(posting) {
   `<button type="button" data-who="${w}" aria-pressed="${w === who}">${ic(w === "прораб" ? "user" : "phone", "s")}${w[0].toUpperCase() + w.slice(1)}</button>`).join("")}</div></div>
 <div class="fl">Дата доставки<div class="seg"><button type="button" data-day="${t0}" aria-pressed="${cur === t0}">Сегодня</button>` +
   `<button type="button" data-day="${t1}" aria-pressed="${cur === t1}">Завтра, ${e(tomorrow)}</button></div>
-<input type="date" name="date" value="${cur}" aria-label="Дата доставки">
-<div class="ozn" data-ozn aria-live="polite">${ozEligible(r) ? "Проверяю даты в Ozon…" : ""}</div></div>
+<input type="date" name="date" value="${cur}" aria-label="Дата доставки"></div>
 <div class="fl">Интервал<div class="slots">${DELIVERY_SLOTS.map(x => `<button type="button" data-aslot="${x}" aria-pressed="${x === slot}">${slotLabel(x)}</button>`).join("")}</div>
 <input name="slot" value="${e(slot)}" placeholder="или впишите: с 15:30 до 17:00" maxlength="60" aria-label="Интервал"></div>
-<div class="sum" style="margin:0">${ic("bell")}<div class="grow" style="font-size:13px;color:var(--ink2)">Владелец увидит «Согласовано · ${e(agreedNow().slice(6))}» и получит уведомление${ozEligible(r) ? ". Новая дата сама уйдёт в Ozon" : ""}</div></div>
+<div class="sum" style="margin:0">${ic("bell")}<div class="grow" style="font-size:13px;color:var(--ink2)">Владелец увидит «Согласовано · ${e(agreedNow().slice(6))}» и получит уведомление</div></div>
 <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Отмена</button><button class="f1">${ic("check")}Подтвердить</button></div>
 </form></div>`;
   sheetShow();
-  if (ozEligible(r)) ozLoadSlots(r.posting);
 }
 
-// ---------- Новая дата → Ozon ----------
-// Скрипт таблицы (OzonTimeslot.gs) держит ключи Ozon: сначала спрашиваем, какие даты Ozon разрешает и сколько переносов осталось,
-// после «Подтвердить» ставим согласованную дату на отправление. Согласование в таблице сохраняется в любом случае.
+// ---------- Перенос даты в Ozon отключён ----------
+// Согласование по-прежнему пишется в нашу таблицу (дата и «Согласовано: …»).
+// В кабинет Ozon дата больше не уходит: ozon_slots / ozon_date не вызываются.
 const ozMark = r => { const o = courierNotes(r.courier_comment).ozdate; return o && o.date === r.date ? " · в Ozon ✓" : ""; };
-const ozEligible = r => !!r && !IS_PPZ_ROW(r) && !isReturnRow(r) && r.status !== "Доставлен" && r.status !== "Отменён";
-const IS_PPZ_ROW = r => isFbsSheetRow(r);
-const OZ = {};   // posting → {ok, from, to, remaining, current, currentSlot, err}
-const ozShort = iso => iso ? iso.split("-").reverse().slice(0, 2).join(".") : "";
-const ozLeft = n => n === 1 ? "остался 1 перенос" : n >= 2 && n <= 4 ? `осталось ${n} переноса` : `осталось ${n} переносов`;
-function ozErrText(err) {
-  const m = String((err && err.message) || err || "");
-  if (/failed to fetch|networkerror|load failed|network request/i.test(m) || !m) return "Нет связи — дату в Ozon не передали.";
-  if (/Неизвестное действие/.test(m)) return "Перенос даты в Ozon ещё не подключён в таблице — скажите владельцу.";
-  return m;
-}
-function ozNote(posting) {
-  const box = document.querySelector(`.order[data-posting="${CSS.escape(posting)}"] [data-ozn]`);
-  return box || null;
-}
-async function ozLoadSlots(posting) {
-  delete OZ[posting];
-  try {
-    const x = await api({action: "ozon_slots", posting});
-    OZ[posting] = {ok: true, ...x};
-  } catch (err) { OZ[posting] = {ok: false, off: /Неизвестное действие/.test(String(err && err.message)), err: ozErrText(err)}; }
-  const box = ozNote(posting), z = OZ[posting];
-  if (!box) return;
-  const f = box.closest("form");
-  if (z.off) { box.className = "ozn"; box.textContent = "Автоперенос даты в Ozon ещё не включён — в Ozon дату не меняем, согласование сохранится."; return; }
-  if (!z.ok) { box.className = "ozn warn"; box.textContent = `Ozon: даты проверить не удалось. ${z.err} Согласование сохранится, но дату в Ozon поменяйте сами.`; return; }
-  if (z.remaining < 1) { box.className = "ozn warn"; box.textContent = "В Ozon исчерпан лимит: дату доставки можно менять не больше двух раз. Согласование сохранится, но дата в Ozon не изменится."; return; }
-  if (z.from && z.to) {
-    f.elements.date.min = z.from; f.elements.date.max = z.to;
-    f.querySelectorAll("[data-day]").forEach(b => { const d = b.dataset.day; if (d !== z.current && (d < z.from || d > z.to)) { b.disabled = true; b.title = "Ozon не разрешает эту дату"; } });
-  }
-  box.className = "ozn ok";
-  box.textContent = `Ozon: перенос${z.from && z.to ? ` с ${ozShort(z.from)} по ${ozShort(z.to)}` : ""}, ${ozLeft(z.remaining)}. Новая дата сама уйдёт в Ozon.`;
-}
-// Проверка до сохранения: дата вне окна Ozon — не даём подтвердить, чтобы дата в Ozon не разошлась с договорённостью
-function ozCheckDate(posting, iso) {
-  const z = OZ[posting];
-  if (!z || !z.ok || z.remaining < 1 || !iso) return "";
-  if (iso === z.current) return "";
-  if (z.from && z.to && (iso < z.from || iso > z.to)) return `Ozon разрешает перенос только на даты с ${fromIso(z.from)} по ${fromIso(z.to)}. Выберите дату из этого периода.`;
-  return "";
-}
-// После сохранения согласования: отправить дату в Ozon. Возвращает {kind: "ok"|"same"|"skip"|"fail", text}
-async function ozPushDate(posting, iso, slot) {
-  const z = OZ[posting];
-  if (!iso || (z && z.off)) return {kind: "skip"};
-  const slotTxt = /\d\d?:\d\d\s*[–—-]\s*\d\d?:\d\d/.test(slot) ? slot : "";
-  const norm = t => String(t).replace(/\s/g, "").replace(/[—-]/, "–").replace(/(^|\D)(\d):/g, "$10$2:");
-  if (z && z.ok && z.current === iso && (!slotTxt || z.currentSlot === norm(slotTxt))) return {kind: "same"};  // уже так стоит — перенос не тратим
-  if (z && z.ok && z.remaining < 1) return {kind: "fail", text: "В Ozon исчерпан лимит: дату доставки можно менять не больше двух раз. Дата в Ozon не изменилась — скажите владельцу."};
-  try {
-    const x = await api({action: "ozon_date", posting, date: iso, slot: slotTxt});
-    return x.unchanged ? {kind: "same"} : {kind: "ok", remaining: x.remaining};
-  } catch (err) { return {kind: "fail", text: ozErrText(err) + " Дата в Ozon не изменилась."}; }
-}
-function ozResultView(posting, res, date) {
-  const r = ROWS.find(x => x.posting === posting);
-  const ok = res.kind === "ok" || res.kind === "same";
-  $("sheetPanel").innerHTML = `<div class="order" data-posting="${e(posting)}"><div class="grab"></div>
-<div class="shead"><div class="lic ${ok ? "b" : "r"}" style="flex:0 0 48px;width:48px;height:48px;border-radius:14px">${ic(ok ? "checkc" : "alert", "l")}</div>
-<div><h2>${ok ? "Дата в Ozon обновлена" : "Согласовано, но Ozon дату не принял"}</h2><div class="mut trunc">${e(r ? r.cb + " · " + r.address : posting)}</div></div></div>
-<div class="ozn ${ok ? "ok" : "warn"}" style="margin:16px 0">${ok
-    ? `Согласование сохранено. В Ozon доставка стоит на ${e(date)}${res.kind === "ok" ? `, ${e(ozLeft(res.remaining))}` : ""}.`
-    : `Согласование в таблице сохранено, владелец уведомлён. ${e(res.text)}`}</div>
-<div class="sdock"><button type="button" class="f1" data-close>Понятно</button></div></div>`;
-  sheetShow();
-}
+async function ozLoadSlots() { return; }  // отключено
+async function ozPushDate() { return {kind: "skip"}; }  // отключено
 
 // «⋯» курьера: дата, комментарий, прораб, другие карты; владельцу ещё правка и напоминание
 function openCSheet(posting) {
@@ -1034,8 +967,6 @@ $("app").addEventListener("submit", async ev => {
   const posting = af.closest(".order").dataset.posting, r = ROWS.find(x => x.posting === posting);
   if (!r) return;
   const btn = af.querySelector('button:not([type="button"])');
-  const wantIso = af.elements.date.value, bad = ozEligible(r) ? ozCheckDate(posting, wantIso) : "";
-  if (bad) { const box = ozNote(posting); if (box) { box.className = "ozn warn"; box.textContent = bad; } toast(bad, true); return; }
   btn.disabled = true; btn.textContent = "Сохраняю…";
   const who = af.querySelector("[data-who][aria-pressed=true]")?.dataset.who || "прораб";
   const agreed = {who, at: agreedNow(), slot: af.elements.slot.value.trim()};
@@ -1044,16 +975,7 @@ $("app").addEventListener("submit", async ev => {
   const date = fromIso(af.elements.date.value);
   if (date && date !== r.date) data.date = date;
   if (!(await save(posting, data, btn))) { btn.disabled = false; btn.textContent = "Подтвердить"; return; }
-  if (!ozEligible(r) || !wantIso) { closeCSheet(); toast("Согласовано ✓ Владелец получит уведомление"); return; }
-  btn.textContent = "Передаю дату в Ozon…";
-  const res = await ozPushDate(posting, wantIso, agreed.slot);
-  if (res.kind === "skip") { closeCSheet(); toast("Согласовано ✓ Владелец получит уведомление"); return; }
-  if (res.kind === "ok" || res.kind === "same") {  // запоминаем, на какой дате доставка в Ozon, чтобы видели и курьер, и владелец
-    const cur = ROWS.find(x => x.posting === posting);
-    if (cur) await save(posting, {courier_comment: courierComment({...courierNotes(cur.courier_comment), ozdate: {date: fromIso(wantIso)}})});
-  }
-  ozResultView(posting, res, fromIso(wantIso));
-  if (res.kind === "fail") buzz([30, 60, 30]);
+  closeCSheet(); toast("Согласовано ✓ Владелец получит уведомление");
 });
 $("app").addEventListener("submit", async ev => {
   const form = ev.target.closest("[data-editform]");
