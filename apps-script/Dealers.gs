@@ -1,17 +1,19 @@
 /**
  * «Дилеры» — заказы из таблицы « Заказы Дилеры» (вкладка «Данные») в общем листе «Доставки».
  *
- * Файл самостоятельный: в Код.gs нужна одна строка в начале route() (см. dealers-install.md).
- * Секретов здесь нет: ключи второго курьера и менеджера по дилерам — в свойствах скрипта
- *   COURIERS   = [{"id":"c2","name":"Курьер 2","key":"…"}]   (ключ ≥ 24 символов)
- *   DEALER_KEY = …                                              (≥ 24 символов)
- *   COURIER_MAIN_NAME = Рашад                                   (необязательно)
+ * Нужен Couriers.gs (реестр курьеров и распределение) и строка в начале route() Код.gs (см. dealers-install.md).
+ * Секретов здесь нет: ключ менеджера по дилерам — в свойстве скрипта DEALER_KEY (≥ 24 символов).
+ *
+ * Без прав редактора на таблицу дилеров работает «только чтение»: заказы подтягиваются (ID строк хранятся
+ * у нас, свойство DL_ROW_KEYS), а отметки «доставил», ID и даты в таблицу дилеров не пишутся — их допишет
+ * dealerSetup(), когда аккаунт скрипта получит доступ «Редактор».
  *
  * Строка дилера в «Доставках»: posting = «DL-0001» (стабильный ID строки из колонки «ID строки»),
  * служебные данные — строкой «Дилер: {json}» в комментарии (цена дилера, наличные, отметки «проверь»).
  * Столбцы A–H таблицы дилеров не трогаем, кроме E (выпадающий список статуса) — туда пишем «<Имя> доставит/доставил».
  *
- * Разовые функции в редакторе: dealerSetup() — копия вкладки, служебные столбцы, ID, импорт истории БЕЗ пушей, триггер.
+ * Разовые функции в редакторе: dealerSetup() — импорт истории БЕЗ пушей и триггер; при правах редактора ещё копия вкладки,
+ * служебные столбцы, ID и значения выпадающего списка.
  * dealerSyncTest() — сухой прогон (ничего не пишет). dealerUninstall() — снять триггер.
  */
 
@@ -232,13 +234,6 @@ function DL_comment(b, keepMeta) {
   return [b.note, b.time && "Время доставки: " + b.time, DL_LINE + JSON.stringify(meta)].filter(Boolean).join("\n");
 }
 
-/** Кто какие строки видит. names — имена всех настроенных курьеров */
-function DL_visibleFor(row, me, extraNames) {
-  var c = String(row.courier || "").trim();
-  if (DL_isDealerPosting(row.posting)) return c === me.name;
-  if (me.main) return extraNames.indexOf(c) < 0;
-  return c === me.name;
-}
 /** Курьеру — без цены дилера; менеджеру по дилерам — без выплат курьеру */
 function DL_forCourier(row) {
   var r = Object.assign({}, row), m = DL_meta(r.comment);
@@ -250,15 +245,6 @@ function DL_forDealer(row) {
   r.delivery = ""; r.lift = ""; r.pay = "";
   return r;
 }
-/** Выплаты: у доп. курьеров комментарий начинается с «[Имя] » */
-function DL_paysFilter(list, me, extraNames) {
-  return (list || []).filter(function (p) {
-    var m = /^\[([^\]]+)\]\s*/.exec(String(p.comment || ""));
-    if (!m) return me.main;
-    if (me.main) return extraNames.indexOf(m[1]) < 0;
-    return m[1] === me.name;
-  });
-}
 
 /* ================= Apps Script ================= */
 
@@ -269,156 +255,61 @@ function DL_lock_(fn) {
   try { return fn(); } finally { lock.releaseLock(); }
 }
 
-/** Настроенные курьеры: основной (COURIER_KEY из CONFIG) + COURIERS из свойств */
-function DL_couriers_() {
-  var p = DL_props_();
-  var list = [{cid: "main", name: String(p.getProperty("COURIER_MAIN_NAME") || "Рашад").trim() || "Рашад", key: CONFIG.COURIER_KEY, main: true}];
-  var extra = [];
-  try { extra = JSON.parse(p.getProperty("COURIERS") || "[]"); } catch (e) { console.error("COURIERS: не JSON"); }
-  (Array.isArray(extra) ? extra : []).forEach(function (c, i) {
-    if (!c || !c.name || !c.key || String(c.key).length < 24) return;
-    var cid = String(c.id || "c" + (i + 2)).replace(/[^\w-]/g, "").slice(0, 20) || "c" + (i + 2);
-    list.push({cid: cid, name: String(c.name).trim(), key: String(c.key), main: false});
-  });
-  return list;
-}
-function DL_extraNames_() { return DL_couriers_().filter(function (c) { return !c.main; }).map(function (c) { return c.name; }); }
-function DL_courierByName_(name) {
-  name = String(name || "").trim();
-  return DL_couriers_().filter(function (c) { return c.name === name; })[0] || null;
-}
+/** Курьер по имени — из общего реестра (Couriers.gs) */
+function DL_courierByName_(name) { return MC_byName(MC_registry_(), name); }
 
-/** Роль по ключу: admin | courier (основной или доп.) | dealer; null — пусть route() ответит «Нет доступа» */
+/** Роль по ключу: admin | dealer; курьеров разбирает Couriers.gs (courierRoute) */
 function DL_whoami_(key) {
   if (!key) return null;
-  try {
-    var r = role(key);
-    if (r === "admin") return {role: "admin"};
-    if (r === "courier") return Object.assign({role: "courier"}, DL_couriers_()[0]);
-  } catch (e) { /* не основной ключ */ }
+  try { if (role(key) === "admin") return {role: "admin"}; } catch (e) { /* не админ */ }
   var dk = DL_props_().getProperty("DEALER_KEY");
   if (dk && dk.length >= 24 && key === dk) return {role: "dealer"};
-  var c = DL_couriers_().filter(function (x) { return !x.main && x.key === key; })[0];
-  return c ? Object.assign({role: "courier"}, c) : null;
+  return null;
 }
 
-/** Хук из route(): ответ — или undefined, чтобы route() продолжил как раньше */
+/** Хук из route() (до Couriers.gs): ответ — или undefined, чтобы дальше разобрали курьеры / route() */
 function dealerRoute(req) {
   var me = DL_whoami_(req.key);
   if (!me) return undefined;
-  var a = req.action, extra = DL_extraNames_();
-
+  var a = req.action;
   if (me.role === "admin") {
-    if (a === "couriers") return DL_couriersPublic_();
     if (a === "dealer_meta") return DL_meta_();
-    if (a === "dealer_send") return DL_lock_(function () { return DL_send_(req.posting, req.data || {}, true); });
+    if (a === "dealer_send") return DL_lock_(function () { return DL_send_(req.posting, req.data || {}, me); });
     if (a === "dealer_sync") return DL_lock_(function () { return DL_sync_({notify: true}); });
     if (a === "cash_done") return DL_lock_(function () { return DL_cashDone_(req.posting, req.done !== false); });
-    if (a === "where_all") return DL_whereAll_();
-    if (a === "update" && DL_needsOwnUpdate_(req.posting)) return DL_lock_(function () { return DL_update_(req.posting, req.data || {}, "admin", me); });
-    if (a === "remind") { var rr = DL_remindExtra_(req.posting, req.text); if (rr !== undefined) return rr; }
-    if (a === "pay" && req.data && req.data.courier) {  // выплата доп. курьеру — с префиксом «[Имя] »
-      var who = DL_courierByName_(req.data.courier);
-      if (who && !who.main) req.data.comment = ("[" + who.name + "] " + String(req.data.comment || "")).trim();
-    }
     return undefined;
   }
-
-  if (me.role === "dealer") {
-    if (a === "me") return {role: "dealer", name: "Менеджер по дилерам"};
-    if (a === "list") return listRows().filter(function (r) { return DL_isDealerPosting(r.posting); }).map(DL_forDealer);
-    if (a === "couriers") return DL_couriersPublic_();
-    if (a === "dealer_meta") return DL_meta_();
-    if (a === "dealer_send") return DL_forDealer(DL_lock_(function () { return DL_send_(req.posting, req.data || {}, false); }).row);
-    if (a === "dealer_sync") return DL_lock_(function () { return DL_sync_({notify: true}); });
-    if (a === "cash_done") return DL_lock_(function () { return DL_cashDone_(req.posting, req.done !== false); });
-    if (a === "update") {
-      if (!DL_isDealerPosting(req.posting)) throw new Error("Нет доступа");
-      return DL_forDealer(DL_lock_(function () { return DL_update_(req.posting, req.data || {}, "dealer", me); }));
-    }
-    if (a === "notice" || a === "payments") return a === "payments" ? [] : null;
-    throw new Error("Нет доступа");
-  }
-
-  // курьер
-  if (a === "me") return {role: "courier", name: me.name, main: !!me.main};
-  if (a === "list") return listRows().filter(function (r) { return DL_visibleFor(r, me, extra); }).map(DL_forCourier);
-  if (a === "payments") return DL_paysFilter(listPayments(), me, extra);
+  // менеджер по дилерам: только строки DL, без выплат и денег магазина
+  if (a === "me") return {role: "dealer", name: "Менеджер по дилерам"};
+  if (a === "list") return MC_read_().rows.filter(function (r) { return DL_isDealerPosting(r.posting); }).map(function (r) { return DL_forDealer(MC_strip_(r)); });
+  if (a === "couriers") return MC_couriers_(false).filter(function (c) { return c.active; });
+  if (a === "dealer_meta") return DL_meta_();
+  if (a === "dealer_send") { var out = DL_lock_(function () { return DL_send_(req.posting, req.data || {}, me); }); out.row = DL_forDealer(out.row); return out; }
+  if (a === "assign") return DL_lock_(function () {
+    var o = MC_assign_(req.postings || [], req.courier_id, req.expect || {}, req.data || {}, me);
+    o.rows = o.rows.map(DL_forDealer);
+    return o;
+  });
+  if (a === "dealer_sync") return DL_lock_(function () { return DL_sync_({notify: true}); });
+  if (a === "cash_done") return DL_lock_(function () { return DL_forDealer(DL_cashDone_(req.posting, req.done !== false)); });
   if (a === "update") {
-    var own = DL_getRow_(req.posting);
-    if (!own || !DL_visibleFor(own.row, me, extra)) throw new Error("Заказ передан другому курьеру");
-    if (me.main && !DL_isDealerPosting(req.posting)) return undefined;  // Ozon у Рашада — как раньше
-    return DL_lock_(function () { return DL_forCourier(DL_update_(req.posting, req.data || {}, "courier", me)); });
+    if (!DL_isDealerPosting(req.posting)) throw new Error("Нет доступа");
+    return DL_forDealer(DL_lock_(function () { return MC_update_(req.posting, req.data || {}, me); }));
   }
-  if (me.main) return undefined;  // subscribe / notice / ping основного курьера — как раньше
-  if (a === "subscribe") return subscribe(req.endpoint, "SUBS_" + me.cid);
-  if (a === "notice") return JSON.parse(DL_props_().getProperty("NOTICE_" + me.cid) || "null");
-  if (a === "ping") return DL_lock_(function () { return DL_ping_(me, req.data || {}); });
-  if (a === "ozon_slots") return [];
-  throw new Error("Неизвестное действие");
+  if (a === "notice") return null;
+  if (a === "payments") return [];
+  throw new Error("Нет доступа");
 }
 
-function DL_couriersPublic_() {
-  return DL_couriers_().map(function (c) { return {id: c.cid, name: c.name, main: !!c.main}; });
-}
-
-/* ---------- строки листа «Доставки» ---------- */
+/* ---------- строки листа «Доставки» (через Couriers.gs: ID курьера и версия строки) ---------- */
 function DL_getRow_(posting) {
-  var sh = sheet(), n = findRow(sh, posting);
-  if (!n) return null;
-  var vals = sh.getRange(n, 1, 1, KEYS.length).getDisplayValues()[0];
-  return {n: n, row: Object.fromEntries(KEYS.map(function (k, i) { return [k, vals[i]]; }))};
+  var f = MC_find_(posting);
+  return f.row ? {n: f.row._n, row: f.row} : null;
 }
 function DL_putRow_(n, row) {
-  row.pay = String((Number(row.delivery) || 0) + (Number(row.lift) || 0));
-  sheet().getRange(n, 1, 1, KEYS.length).setValues([KEYS.map(function (k) { return cell(k, row[k]); })]);
-}
-function DL_needsOwnUpdate_(posting) {
-  if (DL_isDealerPosting(posting)) return true;
-  var g = DL_getRow_(posting);  // Ozon-заказ, переданный доп. курьеру: обычный updateRow, но пуш владельцу с его именем
-  return !!(g && DL_extraNames_().indexOf(String(g.row.courier).trim()) >= 0);
-}
-
-/** Изменение строки: admin / dealer / courier. Пишет обратно в таблицу дилеров. */
-function DL_update_(posting, d, who, me) {
-  var g = DL_getRow_(posting);
-  if (!g) throw new Error("Заказ " + posting + " не найден");
-  var cur = g.row, data = Object.assign({}, d);
-  var isDl = DL_isDealerPosting(posting);
-  if (who === "dealer") {
-    var allowed = ["courier", "date", "address", "phone", "packs", "unload", "comment", "status", "cb"], f = {};
-    allowed.forEach(function (k) { if (data[k] !== undefined) f[k] = data[k]; });
-    data = f;
-  }
-  if (isDl && data.comment !== undefined) {  // служебную строку берём с сервера, цену с клиента не принимаем
-    var oldMeta = DL_meta(cur.comment) || {};
-    data.comment = DL_withMeta(data.comment, oldMeta);
-  }
-  if (data.courier !== undefined) {
-    var cn = String(data.courier || "").trim();
-    if (cn && cn !== DL_UNASSIGNED && !DL_courierByName_(cn) && isDl) throw new Error("Неизвестный курьер: " + cn);
-  }
-  if (who === "courier" && cur.status === "Отменён" && data.status && data.status !== "Отменён") throw new Error("Заказ отменён");
-  var next = updateRow(posting, data, who === "courier" ? (me.main ? "courier" : "courier2") : "admin");
-  if (who === "courier" && !me.main) DL_notifyOwner_(cur, next, me.name);
-  if (isDl) next = DL_afterChange_(cur, next);
-  return next;
-}
-
-/** Пуш владельцу о действии доп. курьера (как notifyOwner, но с его именем) */
-function DL_notifyOwner_(cur, next, name) {
-  var base = {role: "owner", posting: next.posting, cb: next.cb, packs: next.packs, address: next.address}, n = null;
-  if (next.status === "Доставлен" && cur.status !== "Доставлен")
-    n = Object.assign(base, {type: "delivered", title: "✅ " + name + " доставил " + next.cb, text: next.packs + " · курьеру " + Math.round(Number(next.pay) || 0) + " ₽"});
-  else if (next.status === "Согласован" && cur.status !== "Согласован")
-    n = Object.assign(base, {type: "agreed", title: "🤝 " + name + ": " + next.cb + " согласовано" + (next.date ? " на " + next.date : ""), text: next.address});
-  else if (next.date !== cur.date)
-    n = Object.assign(base, {type: "date", title: "🗓 " + name + ": " + next.cb + " — " + (next.date || "без даты"), text: next.address});
-  else if (next.courier_comment !== cur.courier_comment && next.courier_comment)
-    n = Object.assign(base, {type: "comment", title: "💬 " + name + ": " + next.cb, text: next.courier_comment});
-  if (!n) return;
-  setNotice(n, "OWNER_NOTICE");
-  push({}, "OWNER_SUBS", []);
+  row.courier_id = MC_cidOf({courier_id: row.courier_id, courier: row.courier}, MC_registry_());
+  row.ver = String((Number(row.ver) || 0) + 1);
+  MC_put_(sheet(), n, row);
 }
 
 /** После изменения дилерской строки: статус/курьер/дата → столбцы E и «Дата доставки» таблицы дилеров */
@@ -454,7 +345,7 @@ function DL_meta_() {
   try { last = JSON.parse(DL_props_().getProperty("DL_LAST_SYNC") || "null"); } catch (e) {}
   var gid = "";
   try { gid = String(DL_tab_().getSheetId()); } catch (e) {}
-  return {table: "https://docs.google.com/spreadsheets/d/" + DL_ssId_() + "/edit" + (gid ? "#gid=" + gid : ""), last: last};
+  return {table: "https://docs.google.com/spreadsheets/d/" + DL_ssId_() + "/edit" + (gid ? "#gid=" + gid : ""), last: last, account: DL_me_()};
 }
 function DL_tab_() {
   var sh = DL_book_().getSheetByName(DL_TAB);
@@ -484,14 +375,18 @@ function DL_cols_(sh, create) {
   cols.jd = dc >= 0 ? dc + 1 : 0;
   return cols;
 }
-/** Строки с данными; ID проставляются строкам без ID (если assign) */
-function DL_readTab_(sh, cols, assign) {
+/**
+ * Строки с данными. ID: из столбца «ID строки»; если его нет или писать нельзя — по отпечатку (дата A + текст B)
+ * из свойства DL_ROW_KEYS, иначе по номеру строки с той же датой, иначе новый. assign — запоминать/писать ID.
+ */
+function DL_readTab_(sh, cols, assign, ro) {
   var last = sh.getLastRow();
   if (last < 2) return [];
   var width = Math.max(cols.id, cols.jd, 8);
   var vals = sh.getRange(2, 1, last - 1, width).getValues();
   var disp = sh.getRange(2, 1, last - 1, width).getDisplayValues();
-  var maxId = 0, out = [];
+  var map = DL_loadMap_(), maxId = map.max || 0, out = [], used = {}, changed = false;
+  Object.keys(map.ids).forEach(function (fp) { maxId = Math.max(maxId, DL_idNum(map.ids[fp][0])); });
   vals.forEach(function (r) { if (cols.id) maxId = Math.max(maxId, DL_idNum(r[cols.id - 1])); });
   var newIds = [];
   for (var i = 0; i < vals.length; i++) {
@@ -499,18 +394,48 @@ function DL_readTab_(sh, cols, assign) {
     var g = function (k) { return v[cols[k] - 1]; }, gd = function (k) { return dv[cols[k] - 1]; };
     var any = [g("order"), g("address"), g("status"), g("phone"), g("comment")].some(function (x) { return String(x || "").trim() !== ""; });
     if (!any) continue;
+    var fp = DL_fp(g("date"), gd("order")), dIso = DL_iso(DL_dateParts(g("date")));
     var id = cols.id ? String(v[cols.id - 1] || "").trim() : "";
     if (!DL_isDealerPosting(id)) {
-      if (!assign || !cols.id) continue;
-      id = DL_idOf(++maxId);
-      newIds.push({row: i + 2, id: id});
+      id = map.ids[fp] && !used[map.ids[fp][0]] ? map.ids[fp][0] : DL_mapByRow_(map, i + 2, dIso, used);
+      if (!id) id = DL_idOf(++maxId);
+      if (assign && cols.id && !ro) newIds.push({row: i + 2, id: id});
     }
+    used[id] = true;
+    var cur = map.ids[fp];
+    if (!cur || cur[0] !== id || cur[1] !== i + 2 || cur[2] !== dIso) { map.ids[fp] = [id, i + 2, dIso]; changed = true; }
     out.push({id: id, row: i + 2, date: g("date"), order: gd("order"), address: gd("address"),
       price: g("price"), status: gd("status"), phone: gd("phone"), comment: gd("comment"), packs: gd("packs"),
       jd: cols.jd ? gd("jd") : ""});
   }
+  if (maxId !== map.max) { map.max = maxId; changed = true; }
+  if (assign && changed) DL_saveMap_(map, used);
   newIds.forEach(function (x) { sh.getRange(x.row, cols.id).setValue(x.id); });
   return out;
+}
+/** Отпечаток строки дилера для режима «только чтение» */
+function DL_fp(date, order) {
+  return DL_hash((DL_iso(DL_dateParts(date)) || String(date || "")) + "|" + String(order || "").replace(/\s+/g, " ").trim().toLowerCase());
+}
+function DL_mapByRow_(map, row, dIso, used) {
+  var hit = "";
+  Object.keys(map.ids).forEach(function (fp) { var x = map.ids[fp]; if (!hit && x[1] === row && x[2] === dIso && !used[x[0]]) hit = x[0]; });
+  return hit;
+}
+function DL_loadMap_() {
+  var p = DL_props_(), n = Number(p.getProperty("DL_ROW_KEYS_N") || 0), txt = "";
+  for (var i = 0; i < n; i++) txt += p.getProperty("DL_ROW_KEYS_" + i) || "";
+  try { var m = JSON.parse(txt || "{}"); return {ids: m.ids || {}, max: m.max || 0}; } catch (e) { return {ids: {}, max: 0}; }
+}
+function DL_saveMap_(map, used) {
+  var ids = {};
+  Object.keys(map.ids).forEach(function (fp) { if (used[map.ids[fp][0]]) ids[fp] = map.ids[fp]; });  // исчезнувшие строки забываем
+  var txt = JSON.stringify({ids: ids, max: map.max}), p = DL_props_(), parts = [];
+  for (var i = 0; i < txt.length; i += 8000) parts.push(txt.slice(i, i + 8000));
+  var old = Number(p.getProperty("DL_ROW_KEYS_N") || 0);
+  parts.forEach(function (x, i) { p.setProperty("DL_ROW_KEYS_" + i, x); });
+  for (var j = parts.length; j < old; j++) p.deleteProperty("DL_ROW_KEYS_" + j);
+  p.setProperty("DL_ROW_KEYS_N", String(parts.length));
 }
 /** В выпадающий список E добавить значения, которых нет (правило — как было, со строгой проверкой) */
 function DL_ensureStatusValues_(sh, col, values) {
@@ -525,9 +450,17 @@ function DL_ensureStatusValues_(sh, col, values) {
   sh.getRange(2, col, sh.getMaxRows() - 1, 1).setDataValidation(b.build());
 }
 /** Запись в таблицу дилеров по ID: e — новый статус E (или undefined), iso — дата (или undefined) */
+var DL_RO_NOW = null;  // true — в этом запуске писать в таблицу дилеров нельзя
+function DL_isRo_() {
+  if (DL_RO_NOW !== null) return DL_RO_NOW;
+  try { var last = JSON.parse(DL_props_().getProperty("DL_LAST_SYNC") || "null"); DL_RO_NOW = !!(last && (last.ro || last.error === "edit")); }
+  catch (e) { DL_RO_NOW = false; }
+  return DL_RO_NOW;
+}
 function DL_writeBack_(id, e, iso) {
   var res = {};
   if (e === undefined && iso === undefined) return res;
+  if (DL_isRo_()) return res;  // нет прав редактора — допишет синхронизация, когда права появятся
   try {
     var sh = DL_tab_(), cols = DL_cols_(sh, true);
     var ids = sh.getRange(1, cols.id, sh.getLastRow(), 1).getDisplayValues();
@@ -542,7 +475,10 @@ function DL_writeBack_(id, e, iso) {
       res.e = e;
     }
     if (iso !== undefined && cols.jd) { sh.getRange(r + 1, cols.jd).setNumberFormat("@").setValue(iso); res.jd = iso; }
-  } catch (err) { console.error("Дилеры: запись в таблицу дилеров не удалась: " + err); }
+  } catch (err) {
+    if (DL_noEdit_(err)) DL_RO_NOW = true;
+    console.error("Дилеры: запись в таблицу дилеров не удалась: " + err);
+  }
   return res;
 }
 
@@ -565,26 +501,25 @@ function DL_geocode_(address) {
 function DL_sync_(opt) {
   opt = opt || {};
   var stats = {added: 0, updated: 0, delivered: 0, cancelled: 0, ids: 0, dates: 0, geo: 0, check: 0, total: 0};
-  var tab = DL_tab_(), cols, src;
-  try {
-    cols = DL_cols_(tab, !opt.dry);
-    src = DL_readTab_(tab, cols, !opt.dry);
-  } catch (err) {
-    if (!DL_noEdit_(err)) throw err;
-    var e2 = DL_accessError_();
-    if (!opt.dry) DL_props_().setProperty("DL_LAST_SYNC", JSON.stringify({error: "edit", message: e2.message, at: now()}));
-    if (opt.setup) throw e2;
-    console.error("Дилеры: " + e2.message);
-    return {error: "edit", message: e2.message};
+  var tab, cols, src, ro = false;
+  try { tab = DL_tab_(); }
+  catch (err) {
+    var msg = "Нет доступа к таблице дилеров у " + DL_me_() + ": нужен хотя бы просмотр. " + String(err && err.message || err);
+    if (!opt.dry) DL_props_().setProperty("DL_LAST_SYNC", JSON.stringify({error: "read", message: msg, at: now()}));
+    if (opt.setup) throw new Error(msg);
+    console.error("Дилеры: " + msg);
+    return {error: "read", message: msg};
   }
+  try { cols = DL_cols_(tab, !opt.dry); }
+  catch (err) { if (!DL_noEdit_(err)) throw err; ro = true; cols = DL_cols_(tab, false); }
+  try { src = DL_readTab_(tab, cols, !opt.dry, ro); }
+  catch (err) { if (!DL_noEdit_(err)) throw err; ro = true; src = DL_readTab_(tab, cols, !opt.dry, true); }
+  DL_RO_NOW = ro;
+  stats.ro = ro;
   stats.total = src.length;
-  var sh = sheet();
-  var rows = listRows(), idx = {};
-  rows.forEach(function (r, i) { if (DL_isDealerPosting(r.posting)) idx[r.posting] = r; });
-  var postCol = sheet().getRange(1, KEYS.indexOf("posting") + 1, Math.max(sh.getLastRow(), 1), 1).getDisplayValues();
-  var rowNo = {};
-  postCol.forEach(function (r, i) { if (DL_isDealerPosting(r[0])) rowNo[String(r[0]).trim()] = i + 1; });
-  var geoLeft = DL_GEO_PER_RUN, seen = {}, appends = [], jdWrites = [];
+  var all = MC_read_(), sh = all.sh, reg = all.reg, idx = {}, rowNo = {};
+  all.rows.forEach(function (r) { if (DL_isDealerPosting(r.posting)) { idx[r.posting] = r; rowNo[r.posting] = r._n; } });
+  var geoLeft = DL_GEO_PER_RUN, seen = {}, appends = [], jdWrites = [], eWrites = [];
 
   src.forEach(function (s) {
     seen[s.id] = true;
@@ -594,10 +529,10 @@ function DL_sync_(opt) {
     if (!cur) {
       var row = {sent: "", cb: b.cb, posting: s.id, status: b.status, courier: b.courier, date: b.date, address: b.address,
         phone: b.phone, ext: "", packs: b.packs, unload: "", delivery: "", lift: "", pay: "0",
-        comment: DL_comment(b), courier_comment: "", delivered_at: b.done ? ((b.date || DL_dmy(DL_dateParts(b.meta.ordered)) || now().slice(0, 10)) + " 00:00") : "", lat: "", lon: ""};
+        comment: DL_comment(b), courier_comment: "", ver: "1", delivered_at: b.done ? ((b.date || DL_dmy(DL_dateParts(b.meta.ordered)) || now().slice(0, 10)) + " 00:00") : "", lat: "", lon: ""};
       if (!b.done && geoLeft > 0) { var ll = DL_geocode_(b.address); geoLeft--; if (ll) { row.lat = ll.lat; row.lon = ll.lon; stats.geo++; } }
       appends.push(row); stats.added++;
-      if (b.iso && !s.jd) jdWrites.push({row: s.row, iso: b.iso});
+      if (b.iso && !s.jd && !ro && cols.jd) jdWrites.push({row: s.row, iso: b.iso});
       return;
     }
     var meta = DL_meta(cur.comment) || {};
@@ -615,8 +550,9 @@ function DL_sync_(opt) {
     if (jdNow && jdNow !== (meta.jd || "")) {         // дилер поменял дату в таблице
       next.date = DL_dmy(DL_dateParts(jdNow)); meta.jd = jdNow; changed = true;
     } else if (!jdNow && !ours && b.iso) {            // дата нашлась в комментарии
-      next.date = DL_dmy(DL_dateParts(b.iso)); meta.jd = b.iso; jdWrites.push({row: s.row, iso: b.iso}); changed = true;
-    } else if (ours && ours !== jdNow) {              // мы поменяли дату — отдаём дилеру
+      next.date = DL_dmy(DL_dateParts(b.iso)); changed = true;
+      if (!ro && cols.jd) { meta.jd = b.iso; jdWrites.push({row: s.row, iso: b.iso}); }
+    } else if (ours && ours !== jdNow && !ro && cols.jd) {  // мы поменяли дату — отдаём дилеру
       jdWrites.push({row: s.row, iso: ours}); meta.jd = ours; changed = true;
     }
     // статус E поменял дилер
@@ -630,6 +566,11 @@ function DL_sync_(opt) {
         if (cur.status === "Доставлен" && String(cur.courier).trim() === st.name) { next.status = "Согласован"; next.delivered_at = ""; }
       }
       meta.e = st.raw; changed = true;
+    }
+    // наша отметка не дошла (не было прав) — дописываем, если дилер E с тех пор не менял
+    if (!ro && !opt.dry && st.raw === (meta.e || "") && cur.courier && cur.courier !== DL_UNASSIGNED && cur.status !== "Отменён" && (cur.sent || cur.status === "Доставлен")) {
+      var want = cur.courier + (next.status === "Доставлен" ? " доставил" : " доставит");
+      if (want !== st.raw) eWrites.push({id: s.id, e: want});
     }
     if (cur.status === "Отменён" && !st.done && meta.cancelled_missing) { next.status = "Новый"; delete meta.cancelled_missing; changed = true; }
     if (!next.lat && next.status !== "Доставлен" && next.status !== "Отменён" && geoLeft > 0) {
@@ -652,16 +593,32 @@ function DL_sync_(opt) {
     var next = Object.assign({}, r, {status: "Отменён", comment: DL_withMeta(r.comment, m)});
     if (!opt.dry && rowNo[id]) DL_putRow_(rowNo[id], next);
     stats.cancelled++;
-    if (opt.notify && !opt.dry) DL_pushCourier_(r.courier, {type: "remind", posting: id, cb: r.cb, text: "Дилер отменил заказ " + r.cb});
+    if (opt.notify && !opt.dry) MC_pushTo_(MC_byId(reg, r.courier_id), {type: "remind", posting: id, cb: r.cb, address: r.address, text: "Дилер отменил заказ " + r.cb});
   });
 
   if (!opt.dry) {
     if (appends.length) {
-      var start = sh.getLastRow() + 1;
-      sh.getRange(start, 1, appends.length, KEYS.length).setNumberFormat("@")
-        .setValues(appends.map(function (row) { return KEYS.map(function (k) { return cell(k, row[k]); }); }));
+      var ext = MC_ext_(sh, true), width = Math.max(KEYS.length, ext.cid, ext.ver), start = sh.getLastRow() + 1;
+      sh.getRange(start, 1, appends.length, width).setNumberFormat("@").setValues(appends.map(function (row) {
+        var v = KEYS.map(function (k) { return cell(k, row[k]); });
+        while (v.length < width) v.push("");
+        v[ext.cid - 1] = MC_cidOf({courier: row.courier}, reg);
+        v[ext.ver - 1] = "1";
+        return v;
+      }));
     }
-    if (jdWrites.length && cols.jd) jdWrites.forEach(function (w) { tab.getRange(w.row, cols.jd).setNumberFormat("@").setValue(w.iso); stats.dates++; });
+    if (!ro) {
+      try {
+        if (jdWrites.length && cols.jd) jdWrites.forEach(function (w) { tab.getRange(w.row, cols.jd).setNumberFormat("@").setValue(w.iso); stats.dates++; });
+        eWrites.forEach(function (w) {
+          var res = DL_writeBack_(w.id, w.e);
+          if (res.e !== undefined) {
+            var g = DL_getRow_(w.id);
+            if (g) { var m = DL_meta(g.row.comment) || {}; m.e = res.e; g.row.comment = DL_withMeta(g.row.comment, m); DL_putRow_(g.n, g.row); stats.marks = (stats.marks || 0) + 1; }
+          }
+        });
+      } catch (err) { if (!DL_noEdit_(err)) throw err; stats.ro = true; }
+    }
   }
   stats.at = now();
   if (!opt.dry) DL_props_().setProperty("DL_LAST_SYNC", JSON.stringify(stats));
@@ -669,37 +626,21 @@ function DL_sync_(opt) {
 }
 
 /* ---------- действия ---------- */
-function DL_pushCourier_(name, notice) {
-  var c = DL_courierByName_(name);
-  if (!c) return 0;
-  setNotice(notice, c.main ? "NOTICE" : "NOTICE_" + c.cid);
-  return push({}, c.main ? "SUBS" : "SUBS_" + c.cid);
-}
-
-/** «Отправить курьеру»: курьер, цена курьеру (только админ), пуш выбранному курьеру, E = «<Имя> доставит» */
-function DL_send_(posting, d, isAdmin) {
+/** «Отправить курьеру»: назначение через Couriers.gs (проверка версии, пуш новому и снятие у старого), E = «<Имя> доставит» */
+function DL_send_(posting, d, me) {
   if (!DL_isDealerPosting(posting)) throw new Error("Это не заказ дилера");
-  var c = DL_courierByName_(d.courier);
+  var reg = MC_registry_();
+  var c = d.courier_id ? MC_byId(reg, MC_cleanId(d.courier_id)) : MC_byName(reg, d.courier);
   if (!c) throw new Error("Выберите курьера");
-  var g = DL_getRow_(posting);
-  if (!g) throw new Error("Заказ " + posting + " не найден");
-  var cur = g.row, next = Object.assign({}, cur);
-  if (cur.status === "Доставлен") throw new Error("Заказ уже доставлен");
-  next.courier = c.name;
-  if (cur.status === "Отменён") next.status = "Новый";
-  if (d.date !== undefined) next.date = unq(d.date);
-  if (isAdmin) {
-    if (d.delivery !== undefined) next.delivery = String(Math.max(0, Math.round(Number(d.delivery) || 0)));
-    if (d.lift !== undefined) next.lift = String(Math.max(0, Math.round(Number(d.lift) || 0)));
-  }
-  next.sent = now();
-  var meta = DL_meta(next.comment) || {};
-  meta.sent = next.sent;
-  next.comment = DL_withMeta(next.comment, meta);
-  DL_putRow_(g.n, next);
-  next = DL_afterChange_(cur, next);
-  var pushed = d.notify === false ? 0 : DL_pushCourier_(c.name, {type: "new", posting: next.posting, cb: next.cb, packs: next.packs, address: next.address, unload: next.unload});
-  return {row: next, pushed: pushed};
+  var exp = {};
+  if (d.ver != null) exp[posting] = {ver: d.ver, cid: d.expect_cid};
+  var data = {notify: d.notify};
+  if (d.date !== undefined) data.date = d.date;
+  if (d.delivery !== undefined) data.delivery = d.delivery;
+  if (d.lift !== undefined) data.lift = d.lift;
+  var res = MC_assign_([posting], c.id, exp, data, me);
+  if (res.errors.length) throw new Error(res.errors[0].error);
+  return {row: res.rows[0], pushed: res.pushed};
 }
 
 function DL_cashDone_(posting, done) {
@@ -709,37 +650,14 @@ function DL_cashDone_(posting, done) {
   meta.cash_done = done ? now() : "";
   g.row.comment = DL_withMeta(g.row.comment, meta);
   DL_putRow_(g.n, g.row);
-  return g.row;
+  return MC_strip_(g.row);
 }
 
-/** Напоминание по заказу доп. курьера — ему, а не Рашаду */
-function DL_remindExtra_(posting, text) {
-  var g = DL_getRow_(posting);
-  if (!g) return undefined;
-  var c = DL_courierByName_(g.row.courier);
-  if (!c || c.main) return undefined;
-  var r = g.row;
-  setNotice({type: "remind", posting: r.posting, cb: r.cb, packs: r.packs, address: r.address, text: String(text || "").slice(0, 300)}, "NOTICE_" + c.cid);
-  return {pushed: push({}, "SUBS_" + c.cid)};
-}
-
-/** Геопозиция доп. курьера: последние 50 точек в свойстве GEO_<id> */
-function DL_ping_(me, data) {
-  var key = "GEO_" + me.cid, rows = [];
-  try { rows = JSON.parse(DL_props_().getProperty(key) || "[]"); } catch (e) {}
-  rows = rows.concat([normalizeHeartbeat(data, Date.now())]).slice(-50);
-  DL_props_().setProperty(key, JSON.stringify(rows));
-  return rows[rows.length - 1];
-}
-function DL_whereAll_() {
-  var out = {};
-  DL_couriers_().forEach(function (c) {
-    if (c.main) { out[c.name] = actionWhere(); return; }
-    var rows = [];
-    try { rows = JSON.parse(DL_props_().getProperty("GEO_" + c.cid) || "[]"); } catch (e) {}
-    out[c.name] = {latest: rows.length ? rows[rows.length - 1] : null, track: rows.filter(function (p) { return p.lat != null; })};
-  });
-  return out;
+/** Значения «<Имя> доставит/доставил» всех курьеров — в выпадающий список E (нужны права редактора) */
+function DL_ensureCourierValues_() {
+  var tab = DL_tab_(), cols = DL_cols_(tab, false), vals = [];
+  MC_registry_().forEach(function (c) { vals.push(c.name + " доставит", c.name + " доставил"); });
+  DL_ensureStatusValues_(tab, cols.status, vals);
 }
 
 /* ================= Запуск из редактора ================= */
@@ -751,21 +669,27 @@ function DL_accessError_() {
     ". Владелец таблицы должен открыть «Настройки доступа» и дать этому аккаунту роль «Редактор». Ничего не изменено.");
 }
 
-/** Один раз: копия вкладки, служебные столбцы и ID, значения выпадающего списка, импорт истории без пушей, триггер 5 мин */
+/**
+ * Один раз. Без прав редактора — «только чтение»: импорт истории без пушей и триггер 5 мин.
+ * С правами редактора — ещё копия вкладки, служебные столбцы и ID, значения выпадающего списка, отметки «доставил».
+ * После того как владелец таблицы дилеров даст доступ «Редактор» — запустить ещё раз.
+ */
 function dealerSetup() {
-  var book = DL_book_(), tab = DL_tab_();
+  var book = DL_book_(), tab = DL_tab_(), canEdit = true;
   var stamp = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd");
   var hasBackup = book.getSheets().some(function (s) { return s.getName().indexOf(DL_TAB + "_backup_") === 0; });
   try { if (!hasBackup) tab.copyTo(book).setName(DL_TAB + "_backup_" + stamp); }
-  catch (err) { if (DL_noEdit_(err)) throw DL_accessError_(); throw err; }
-  var cols = DL_cols_(tab, true);
-  var names = DL_couriers_().map(function (c) { return c.name; });
-  var vals = [];
-  names.forEach(function (n) { vals.push(n + " доставит", n + " доставил"); });
-  DL_ensureStatusValues_(tab, cols.status, vals);
+  catch (err) { if (DL_noEdit_(err)) canEdit = false; else throw err; }
+  if (canEdit) {
+    try { DL_cols_(tab, true); DL_ensureCourierValues_(); }
+    catch (err) { if (DL_noEdit_(err)) canEdit = false; else throw err; }
+  }
   var stats = DL_lock_(function () { return DL_sync_({notify: false, setup: true}); });
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === DL_TICK_FN) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger(DL_TICK_FN).timeBased().everyMinutes(5).create();
+  stats.mode = canEdit && !stats.ro ? "запись" : "только чтение";
+  if (stats.mode !== "запись") console.log("Дилеры: прав редактора у " + DL_me_() + " нет — режим «только чтение»: заказы подтягиваются каждые 5 минут, " +
+    "но отметки «доставил», ID и даты в таблицу дилеров не пишутся. Когда владелец таблицы дилеров даст этому аккаунту доступ «Редактор», запустите dealerSetup() ещё раз.");
   console.log("Дилеры: готово " + JSON.stringify(stats));
   return stats;
 }
@@ -792,6 +716,6 @@ function dealerUninstall() {
 
 if (typeof module !== "undefined") module.exports = {DL_parseStatus: DL_parseStatus, DL_parsePhone: DL_parsePhone, DL_parseDate: DL_parseDate,
   DL_parseCash: DL_parseCash, DL_parseTime: DL_parseTime, DL_parsePacks: DL_parsePacks, DL_cbOf: DL_cbOf, DL_build: DL_build,
-  DL_comment: DL_comment, DL_meta: DL_meta, DL_withMeta: DL_withMeta, DL_visibleFor: DL_visibleFor, DL_forCourier: DL_forCourier,
-  DL_forDealer: DL_forDealer, DL_paysFilter: DL_paysFilter, DL_idOf: DL_idOf, DL_isDealerPosting: DL_isDealerPosting,
+  DL_comment: DL_comment, DL_meta: DL_meta, DL_withMeta: DL_withMeta, DL_forCourier: DL_forCourier,
+  DL_forDealer: DL_forDealer, DL_idOf: DL_idOf, DL_isDealerPosting: DL_isDealerPosting, DL_fp: DL_fp,
   DL_addressSuspicious: DL_addressSuspicious, DL_dateParts: DL_dateParts, DL_UNASSIGNED: DL_UNASSIGNED};

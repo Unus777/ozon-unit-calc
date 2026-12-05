@@ -53,7 +53,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
 <link rel="stylesheet" href="style.css?v=45">
-<link rel="stylesheet" href="manager.css?v=7">
+<link rel="stylesheet" href="manager.css?v=8">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -71,7 +71,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
     <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Озон<i class="m-badge" data-badge hidden></i></button>
     <button type="button" data-view="dealers"><span data-ic="store"></span>Дилеры<i class="m-badge" data-dbadge hidden></i></button>
     <button type="button" data-view="map"><span data-ic="map"></span>Карта</button>
-    <button type="button" data-view="courier"><span data-ic="truck"></span>Курьер</button>
+    <button type="button" data-view="courier"><span data-ic="truck"></span>Курьеры</button>
     <button type="button" data-view="settings"><span data-ic="settings"></span>Настройки</button>
   </nav>
   <div class="m-side-foot">Алмалы-Керамик · v5.0</div>
@@ -79,7 +79,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <header class="m-top"><div class="m-top-in">
   <div class="logo m-mob" aria-hidden="true">А</div>
   <div class="grow"><h1 id="ltTitle">Озон</h1><div class="m-subt" id="ltSub">Загружаем…</div></div>
-  <button type="button" class="m-presence off" id="presence" data-view="courier" hidden><span class="dot"></span><span id="presenceTxt">Рашад</span></button>
+  <button type="button" class="m-presence off" id="presence" data-view="courier" hidden><span class="dot"></span><span id="presenceTxt">Курьеры</span></button>
   <button type="button" class="m-ibtn" id="searchBtn" aria-label="Поиск заказа" aria-expanded="false" title="Поиск"><span data-ic="search"></span></button>
   <button type="button" class="m-ibtn" id="reload" aria-label="Обновить заказы" title="Обновить"><span data-ic="refresh"></span></button>
 </div></header>
@@ -135,11 +135,11 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   <div id="ownerDash"></div>
   <section id="omapBox" class="m-mappane">
   <div class="m-map">
-    <div id="omap" role="region" aria-label="Карта доставок: Рашад и точки заказов"></div>
+    <div id="omap" role="region" aria-label="Карта доставок: курьеры и точки заказов"></div>
     <div class="m-mapload" id="omapLoad"><i></i><span>Загружаем карту…</span></div>
     <button type="button" class="m-mapexp" data-view="map" aria-label="Открыть карту на весь экран"><span data-ic="fit"></span>Открыть карту</button>
     <div class="m-maptop">
-      <button type="button" class="m-rchip" id="mapRashad" aria-label="Показать Рашада на карте"><span class="m-ava sm">Р</span><span><b>Рашад</b><small>Нет данных о местоположении</small></span></button>
+      <div class="m-cchips" id="mapCouriers"></div>
       <div class="m-mapbtns">
         <button type="button" class="m-fab" id="omapFit" aria-label="Показать все точки" title="Все точки"><span data-ic="fit"></span></button>
         <button type="button" class="m-fab" id="omapMe" aria-label="Где я" title="Где я"><span data-ic="locate"></span></button>
@@ -171,8 +171,11 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   <div id="dList"></div>
 </section>
 <section class="m-pane m-courier" data-pane="courier">
+  <div id="cTabs"></div>
   <div id="rashadCard"></div>
-  <div id="report"></div>
+  <div id="report" hidden></div>
+  <div id="cArch" hidden></div>
+  <div id="cTeam" hidden></div>
 </section>
 <section class="m-pane m-calc" data-pane="calc">
   <form class="m-search m-calcform" id="calcForm">
@@ -201,7 +204,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
           <input id="modal-cb-val" placeholder="975" autocomplete="off" inputmode="numeric">
         </div>
       </label>
-      <p class="mut-hint" id="modal-cb-hint">Можно ввести только цифры. Номер сразу обновится в таблице и в приложении Рашада.</p>
+      <p class="mut-hint" id="modal-cb-hint">Можно ввести только цифры. Номер сразу обновится в таблице и в приложении курьера.</p>
     </div>
     <div class="actions">
       <button type="button" class="ghost" id="modal-cb-cancel">Отмена</button>
@@ -215,17 +218,18 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Озон<i class="m-badge" data-badge hidden></i></button>
   <button type="button" data-view="dealers"><span data-ic="store"></span>Дилеры<i class="m-badge" data-dbadge hidden></i></button>
   <button type="button" data-view="map"><span data-ic="map"></span>Карта</button>
-  <button type="button" data-view="courier"><span data-ic="truck"></span>Курьер</button>
+  <button type="button" data-view="courier"><span data-ic="truck"></span>Курьеры</button>
   <button type="button" data-view="settings"><span data-ic="settings"></span>Ещё</button>
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=46"></script>
+<script src="config.js?v=47"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=1"></script>
+<script src="dealers.js?v=2"></script>
+<script src="couriers.js?v=1"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -365,6 +369,7 @@ async function sendToCourier(number, cbRaw, details) {
     phone: phone ? "+" + phone : "", ext: (posting.addressee || {}).pin || "",
     packs: posting.products.map(p => `${p.quantity} уп ${tileFormat(p.offer_id, p.name) || p.offer_id}`).join(", "),
     unload, delivery, lift,
+    ...(details.courier_id ? {courier_id: details.courier_id, courier: courierName0(details.courier_id)} : {}),
     date: details.date || "",
     comment: deliveryComment({...details, ozon: courierInfo, note: [a.comment, details.note].filter(Boolean).join("\n")}),
   };
@@ -540,7 +545,7 @@ async function fillOzonPayCache(postings) {
     store.set("oz_pay", JSON.stringify(Object.fromEntries(keep)));
   }
 }
-// У Рашада в работе, а доставка или подъём пустые (0): дописываем в лист суммы из Ozon, чтобы выплаты и экран Рашада совпадали
+// У курьера в работе, а доставка или подъём пустые (0): дописываем в лист суммы из Ozon, чтобы выплаты и экран курьера совпадали
 async function syncOzonPay(postings) {
   if (!ADMIN() || !SCRIPT_URL) return;
   const cache = ozPayCache(), keep = ozPayKeep();
@@ -643,12 +648,14 @@ function cardState(p) {
   return {cat, chip: f.now.label, cls: f.now.k === "onsite" ? "violet" : f.now.k === "ack" ? "indigo" : "blue", step: f.cur};
 }
 
-// ---------- карта: Рашад, точки заказов и маршрут (без точки склада) ----------
+// ---------- карта: все курьеры своими цветами, точки заказов и маршруты по курьерам (без точки склада) ----------
+let WHERE = [], CPINS = [], MAPF = "all", ROUTE_KEYS = {};
 function ownerStops() {
-  const today = todayStr();
-  return Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && isMainRow(r) && (r.status === "Новый" || r.status === "Согласован")
+  const today = todayStr(), list = courierList();
+  return Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && (r.status === "Новый" || r.status === "Согласован")
     && r.lat && r.lon && isFinite(+r.lat) && isFinite(+r.lon) && (!r.date || r.date === today))
-    .map(r => ({r, ll: [+r.lat, +r.lon]}));
+    .map(r => ({r, ll: [+r.lat, +r.lon], cid: cidOfRow(r, list)}))
+    .filter(x => x.cid && (MAPF === "all" || x.cid === MAPF));
 }
 function nearestStops(points, start) {
   const left = points.slice(), out = [];
@@ -660,28 +667,32 @@ function nearestStops(points, start) {
   }
   return out;
 }
-function rashadLL() {
-  const l = RASHAD && RASHAD.latest;
+const whereOf = cid => WHERE.find(w => w.id === cid) || null;
+function courierLL(cid) {
+  const l = (whereOf(cid) || {}).latest;
   return l && l.lat != null && l.lng != null && mskDay(l.ts) === mskDay(Date.now()) ? [+l.lat, +l.lng] : null;
 }
 function mapPoints() {
-  const today = todayStr();
-  const start = rashadLL() || OME;
-  const raw = ownerStops();
-  const stops = nearestStops(raw, start || (raw[0] && raw[0].ll) || [55.75, 37.62]);
-  const toSend = (ORDERS || []).filter(p => !isFbs(p) && otabCategory(p) === "new" && ["ship", "way"].includes(stage(p.status)[0])).map(p => {
+  const today = todayStr(), list = courierList(), raw = ownerStops();
+  const groups = list.filter(c => MAPF === "all" || c.id === MAPF).map(c => {
+    const mine = raw.filter(x => x.cid === c.id), start = courierLL(c.id);
+    return {c, start, stops: nearestStops(mine, start || OME || (mine[0] && mine[0].ll) || [55.75, 37.62])};
+  });
+  const stops = groups.flatMap(g => g.stops);
+  const toSend = MAPF !== "all" ? [] : (ORDERS || []).filter(p => !isFbs(p) && otabCategory(p) === "new" && ["ship", "way"].includes(stage(p.status)[0])).map(p => {
     const a = (p.customer || {}).address || {};
     return a.latitude && a.longitude && isFinite(+a.latitude) ? {p, ll: [+a.latitude, +a.longitude]} : null;
   }).filter(Boolean);
-  const done = Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && isMainRow(r) && r.status === "Доставлен" && String(r.delivered_at || "").includes(today.slice(0, 5))
-    && r.lat && r.lon && isFinite(+r.lat)).map(r => ({r, ll: [+r.lat, +r.lon]}));
-  return {start, stops, toSend, done};
+  const done = Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && r.status === "Доставлен" && String(r.delivered_at || "").includes(today.slice(0, 5))
+    && r.lat && r.lon && isFinite(+r.lat)).map(r => ({r, ll: [+r.lat, +r.lon], cid: cidOfRow(r, list)})).filter(x => MAPF === "all" || x.cid === MAPF);
+  return {groups, stops, toSend, done};
 }
 const mapVisible = () => ["map", "orders"].includes(document.body.dataset.view);
-function pinEl(kind, label, title, big) {
+function pinEl(kind, label, title, big, color) {
   const el = document.createElement("button");
   el.type = "button";
-  el.className = `mp mp-${kind}${big ? " mp-next" : ""}`;
+  el.className = `mp mp-${kind}${big ? " mp-next" : ""}${color ? " cc" : ""}`;
+  if (color) el.style.setProperty("--cc", color);
   el.innerHTML = `${big ? '<i class="mp-ring"></i>' : ""}<b>${label}</b>`;
   el.title = title; el.setAttribute("aria-label", title);
   return el;
@@ -692,22 +703,45 @@ function openByPosting(posting) {
   const idx = ORDERS.findIndex(p => p.posting_number === posting);
   if (idx >= 0) openSheet(idx);
 }
+function ensureRoute(id, color) {
+  const src = "route-" + id;
+  if (OMAP.getSource(src)) return src;
+  const dark = document.documentElement.dataset.theme && document.documentElement.dataset.theme !== "auto" ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  OMAP.addSource(src, {type: "geojson", data: {type: "FeatureCollection", features: []}});
+  OMAP.addLayer({id: src + "-case", type: "line", source: src, layout: {"line-cap": "round", "line-join": "round"},
+    paint: {"line-color": dark ? "#0B0F17" : "#FFFFFF", "line-width": 9, "line-opacity": .95}});
+  OMAP.addLayer({id: src, type: "line", source: src, layout: {"line-cap": "round", "line-join": "round"}, paint: {"line-color": color, "line-width": 5}});
+  return src;
+}
+function ensureTrack(id, color) {
+  const src = "trk-" + id;
+  if (OMAP.getSource(src)) return src;
+  OMAP.addSource(src, {type: "geojson", data: {type: "FeatureCollection", features: []}});
+  OMAP.addLayer({id: src, type: "line", source: src, layout: {"line-cap": "round", "line-join": "round"},
+    paint: {"line-color": color, "line-width": 3, "line-opacity": .7, "line-dasharray": [1.5, 1.8]}});
+  return src;
+}
 function drawOwnerMap() {
   if (!$("omapBox") || !mapVisible() || !$("app") || $("app").hidden) return;
-  const {start, stops, toSend, done} = mapPoints();
-  const lls = (start ? [start] : []).concat(stops.map(p => p.ll));
+  const {groups, stops, toSend, done} = mapPoints();
+  const list = courierList(), many = list.length > 1;
+  const lls = groups.flatMap(g => (g.start ? [g.start] : []).concat(g.stops.map(p => p.ll)));
   const all = lls.concat(toSend.map(x => x.ll), done.map(x => x.ll));
-  $("omapMeta").innerHTML = stops.length ? `<b>${plural(stops.length, "остановка", "остановки", "остановок")}</b> сегодня` : "Сегодня у Рашада нет точек с координатами";
-  $("legend").innerHTML = [["ok", "Едет / согласован"], ["wait", "Не согласован"], ["ret", "Возврат", stops.filter(x => isReturnRow(x.r)).length], ["send", "Ждёт отправки", toSend.length], ["done", "Доставлен", done.length]]
+  const who = MAPF !== "all" ? courierGen(courierName0(MAPF)) : many ? "курьеров" : courierGen(mainCourier());
+  $("omapMeta").innerHTML = stops.length ? `<b>${plural(stops.length, "остановка", "остановки", "остановок")}</b> сегодня у ${e(who)}` : `Сегодня у ${e(who)} нет точек с координатами`;
+  const cnt = id => ownerStopsAll().filter(x => x.cid === id).length;
+  $("legend").innerHTML = (many ? `<span class="m-cleg" role="group" aria-label="Курьеры на карте"><button type="button" data-mapf="all" aria-pressed="${MAPF === "all"}">Все</button>${list.filter(c => c.active !== false || cnt(c.id)).map(c =>
+    `<button type="button" data-mapf="${e(c.id)}" aria-pressed="${MAPF === c.id}" style="--cc:${e(c.color)}"><i></i>${e(c.name)}<em>${cnt(c.id)}</em></button>`).join("")}</span>` : "")
+    + [["ok", "Согласован"], ["wait", "Не согласован"], ["ret", "Возврат", stops.filter(x => isReturnRow(x.r)).length], ["send", "Ждёт отправки", toSend.length], ["done", "Доставлен", done.length]]
     .filter(x => x[2] !== 0).map(([k, t]) => `<span><i class="lg lg-${k}"></i>${t}</span>`).join("");
-  const go = $("omapGo");
-  go.hidden = !stops.length;
-  go.href = `https://yandex.ru/maps/?rtext=${lls.map(p => p.join(",")).join("~")}&rtt=auto`;
-  $("mstops").innerHTML = stops.map(({r}, i) => `<button type="button" class="m-stop" data-flyto="${e(r.posting)}"><span class="m-stop-n ${isReturnRow(r) ? "ret" : agreementOf(r) || r.status === "Согласован" ? "ok" : "wait"}">${isReturnRow(r) ? ic("ret", "s") : i + 1}</span>` +
-    `<span class="m-stop-t"><b>${isReturnRow(r) ? "Возврат · " : ""}${e(r.cb || "—")} · ${e(addrParts(r.address)[0])}</b><small>${e(whenLine(r, deliveryDetails(r.comment), agreementOf(r)))}</small></span></button>`).join("")
+  const go = $("omapGo"), single = groups.filter(g => g.stops.length);
+  go.hidden = single.length !== 1;
+  if (single.length === 1) go.href = `https://yandex.ru/maps/?rtext=${(single[0].start ? [single[0].start] : []).concat(single[0].stops.map(p => p.ll)).map(p => p.join(",")).join("~")}&rtt=auto`;
+  $("mstops").innerHTML = groups.map(g => g.stops.map(({r}, i) => `<button type="button" class="m-stop" data-flyto="${e(r.posting)}" style="--cc:${e(g.c.color)}"><span class="m-stop-n cc ${isReturnRow(r) ? "ret" : agreementOf(r) || r.status === "Согласован" ? "ok" : "wait"}">${isReturnRow(r) ? ic("ret", "s") : i + 1}</span>` +
+    `<span class="m-stop-t"><b>${isReturnRow(r) ? "Возврат · " : ""}${e(r.cb || "—")} · ${e(addrParts(r.address)[0])}</b><small>${many ? `<i class="m-cdot" style="--cc:${e(g.c.color)}"></i>${e(g.c.name)} · ` : ""}${e(whenLine(r, deliveryDetails(r.comment), agreementOf(r)))}</small></span></button>`).join("")).join("")
     + toSend.map(({p}) => `<button type="button" class="m-stop" data-flyto="${e(p.posting_number)}"><span class="m-stop-n send">${ic("send", "s")}</span>` +
     `<span class="m-stop-t"><b>Ждёт отправки · ${e(addrParts((p.customer || {}).address?.address_tail)[0])}</b><small>${e(fmtLine(p))}</small></span></button>`).join("");
-  const key = stops.map(p => p.r.posting).join("|") + "/" + toSend.length + "/" + done.length + (OME ? ":me" : "");
+  const key = MAPF + ":" + stops.map(p => p.r.posting).join("|") + "/" + toSend.length + "/" + done.length + (OME ? ":me" : "");
   const paint = () => {
     OPINS.forEach(m => m.remove());
     OPINS = [];
@@ -717,25 +751,30 @@ function drawOwnerMap() {
     };
     done.forEach(({r, ll}) => add(pinEl("done", ic("check", "s"), `${r.cb} · доставлен · ${r.address}`), ll, r.posting));
     toSend.forEach(({p, ll}) => add(pinEl("send", "!", `Ждёт отправки · ${(p.customer || {}).address?.address_tail || ""}`), ll, p.posting_number));
-    stops.forEach(({r, ll}, i) => add(isReturnRow(r) ? pinEl("ret", ic("ret", "s"), `${i + 1}. ВОЗВРАТ ${r.cb} · ${r.address}`, i === 0)
-      : pinEl(agreementOf(r) || r.status === "Согласован" ? "ok" : "wait", i + 1, `${i + 1}. ${r.cb} · ${r.address}`, i === 0), ll, r.posting));
+    groups.forEach(g => g.stops.forEach(({r, ll}, i) => add(isReturnRow(r) ? pinEl("ret", ic("ret", "s"), `${g.c.name} · ${i + 1}. ВОЗВРАТ ${r.cb} · ${r.address}`, i === 0, many && g.c.color)
+      : pinEl(agreementOf(r) || r.status === "Согласован" ? "ok" : "wait", i + 1, `${g.c.name} · ${i + 1}. ${r.cb} · ${r.address}`, i === 0, many && g.c.color), ll, r.posting)));
     if (OME) {
       const me = document.createElement("div");
       me.className = "me-w"; me.innerHTML = '<div class="me"><i></i></div>';
       OPINS.push(new maplibregl.Marker({element: me, anchor: "center"}).setLngLat([OME[1], OME[0]]).addTo(OMAP));
     }
     if (key !== OMAP_KEY) { OMAP_KEY = key; fitAll(all); }
-    const rkey = lls.map(p => p.map(x => (+x).toFixed(3)).join(",")).join(";");
-    if (stops.length && rkey !== ROUTE_KEY) {
-      ROUTE_KEY = rkey;
-      const path = lls.map(p => `${(+p[1]).toFixed(6)},${(+p[0]).toFixed(6)}`).join(";");
+    const acc = getComputedStyle(document.body).getPropertyValue("--route").trim() || "#2F5BEA";
+    list.forEach(c => {
+      const g = groups.find(x => x.c.id === c.id), src = ensureRoute(c.id, many ? c.color : acc);
+      const pts = g && g.stops.length ? (g.start ? [g.start] : []).concat(g.stops.map(p => p.ll)) : [];
+      const rkey = pts.map(p => p.map(x => (+x).toFixed(3)).join(",")).join(";");
+      if (rkey === ROUTE_KEYS[c.id]) return;
+      ROUTE_KEYS[c.id] = rkey;
+      if (pts.length < 2) { OMAP.getSource(src)?.setData({type: "FeatureCollection", features: []}); return; }
+      const path = pts.map(p => `${(+p[1]).toFixed(6)},${(+p[0]).toFixed(6)}`).join(";");
       const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
       fetch(`https://router.project-osrm.org/route/v1/driving/${path}?overview=full&geometries=geojson`, {signal: ctl.signal})
         .then(r => r.json()).then(j => {
           const line = j && j.routes && j.routes[0] && j.routes[0].geometry;
-          paintRoute(OMAP, "route", line ? line.coordinates : lls.map(p => [p[1], p[0]]));
-        }).catch(() => paintRoute(OMAP, "route", lls.map(p => [p[1], p[0]]))).finally(() => clearTimeout(timer));
-    } else if (!stops.length) { ROUTE_KEY = ""; OMAP.getSource("route")?.setData({type: "FeatureCollection", features: []}); }
+          paintRoute(OMAP, src, line ? line.coordinates : pts.map(p => [p[1], p[0]]));
+        }).catch(() => paintRoute(OMAP, src, pts.map(p => [p[1], p[0]]))).finally(() => clearTimeout(timer));
+    });
   };
   const boot = OMAP_P || (OMAP_P = (async () => {
     if (!window.maplibregl) await new Promise((ok, fail) => {
@@ -749,22 +788,15 @@ function drawOwnerMap() {
       center: [37.62, 55.75], zoom: 9, attributionControl: false, dragRotate: false, pitchWithRotate: false});
     OMAP.addControl(new maplibregl.NavigationControl({showCompass: false}), "bottom-right");
     await new Promise(ok => OMAP.once("load", ok));
-    const acc = getComputedStyle(document.body).getPropertyValue("--route").trim() || "#2F5BEA";
-    OMAP.addSource("rashad", {type: "geojson", data: {type: "FeatureCollection", features: []}});
-    OMAP.addLayer({id: "rashad", type: "line", source: "rashad", layout: {"line-cap": "round", "line-join": "round"},
-      paint: {"line-color": "#7C93F5", "line-width": 3, "line-opacity": .8, "line-dasharray": [1.5, 1.8]}});
-    OMAP.addSource("route", {type: "geojson", data: {type: "FeatureCollection", features: []}});
-    OMAP.addLayer({id: "route-case", type: "line", source: "route", layout: {"line-cap": "round", "line-join": "round"},
-      paint: {"line-color": dark ? "#0B0F17" : "#FFFFFF", "line-width": 9, "line-opacity": .95}});
-    OMAP.addLayer({id: "route", type: "line", source: "route", layout: {"line-cap": "round", "line-join": "round"},
-      paint: {"line-color": acc, "line-width": 5}});
+    ROUTE_KEYS = {};
     $("omapLoad").classList.add("out");
   })().catch(err => { OMAP_P = null; $("omapLoad").innerHTML = `<b>${e(err.message || "Карта не загрузилась")}</b>`; }));
-  boot.then(() => { if (OMAP) { OMAP.resize(); paint(); drawRashad(); } }).catch(() => {});
+  boot.then(() => { if (OMAP) { OMAP.resize(); paint(); drawCouriersLive(); } }).catch(() => {});
 }
+function ownerStopsAll() { const f = MAPF; MAPF = "all"; try { return ownerStops(); } finally { MAPF = f; } }
 function fitAll(all) {
   if (!OMAP) return;
-  const pts = all.concat(rashadLL() ? [rashadLL()] : []);
+  const pts = all.concat(courierList().filter(c => MAPF === "all" || c.id === MAPF).map(c => courierLL(c.id)).filter(Boolean));
   const duration = REDUCED() ? 0 : 700;
   const full = document.body.dataset.view === "map" || WIDE();
   const pad = !full ? {top: 64, bottom: 24, left: 24, right: 24} : WIDE() && document.body.dataset.view !== "map" ? {top: 80, bottom: 160, left: 48, right: 72} : {top: 90, bottom: 170, left: 40, right: 72};
@@ -776,31 +808,48 @@ function fitAll(all) {
     OMAP.fitBounds(b, {padding: pad, maxZoom: 13, duration});
   }
 }
-let RASHAD = null, RPIN = null;
-function rashadOnline(latest) { return !!(latest && latest.ts && Date.now() - latest.ts < 3 * 60e3); }
-function drawRashad() {
-  const latest = RASHAD && RASHAD.latest, now = Date.now(), seen = geoSeenText(latest, now), on = rashadOnline(latest);
-  const short = !latest || !latest.ts ? "нет связи" : on ? "в сети" : seen.split(" · ")[0].replace("Был в сети ", "");
-  if ($("presenceTxt")) { $("presenceTxt").innerHTML = `Рашад<span class="m-pr-x"> · ${e(short)}</span>`; $("presence").classList.toggle("off", !on); }
-  if ($("mapRashad")) $("mapRashad").innerHTML = `<span class="m-ava sm ${on ? "on" : ""}">Р</span><span><b>Рашад</b><small>${e(seen)}</small></span>`;
-  document.querySelectorAll("[data-rseen]").forEach(x => { x.textContent = seen; });
+const isOnline = latest => !!(latest && latest.ts && Date.now() - latest.ts < 3 * 60e3);
+const seenShort = latest => !latest || !latest.ts ? "нет связи" : isOnline(latest) ? "в сети" : geoSeenText(latest, Date.now()).split(" · ")[0].replace("Был в сети ", "");
+// Верхняя плашка, чипы курьеров на карте и их метки с треком за сегодня
+function drawCouriersLive() {
+  const list = courierList().filter(c => c.active !== false || whereOf(c.id)), now = Date.now();
+  const on = list.filter(c => isOnline((whereOf(c.id) || {}).latest));
+  if ($("presenceTxt")) {
+    $("presenceTxt").innerHTML = list.length > 1 ? `Курьеры<span class="m-pr-x"> · ${on.length ? e(on.length + " в сети") : "нет в сети"}</span>`
+      : `${e(mainCourier())}<span class="m-pr-x"> · ${e(seenShort((whereOf(list[0] && list[0].id) || {}).latest))}</span>`;
+    $("presence").classList.toggle("off", !on.length);
+  }
+  if ($("mapCouriers")) $("mapCouriers").innerHTML = list.map(c => {
+    const l = (whereOf(c.id) || {}).latest, o = isOnline(l);
+    return `<button type="button" class="m-rchip${MAPF === c.id ? " sel" : ""}" data-cfly="${e(c.id)}" aria-label="Показать ${e(c.name)} на карте" style="--cc:${e(c.color)}"><span class="m-ava sm cc ${o ? "on" : ""}">${e(c.name.slice(0, 1))}</span><span><b>${e(c.name)}</b><small>${e(list.length > 1 ? seenShort(l) : geoSeenText(l, now))}</small></span></button>`;
+  }).join("");
   if (!OMAP || !OMAP.getSource) return;
-  const track = todayTrack((RASHAD && RASHAD.track) || [], now).map(p => [p.lng, p.lat]);
-  const src = OMAP.getSource("rashad");
-  if (src) src.setData(track.length > 1 ? {type: "Feature", geometry: {type: "LineString", coordinates: track}} : {type: "FeatureCollection", features: []});
-  if (RPIN) { RPIN.remove(); RPIN = null; }
-  if (!latest || latest.lat == null || latest.lng == null) return;
-  const el = document.createElement("div");
-  el.className = "rashad-m" + (on ? " on" : "");
-  el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">Р</span><span class="rm-tag">${e(on ? "Рашад · в сети" : "Рашад · " + short)}</span>`;
-  RPIN = new maplibregl.Marker({element: el, anchor: "center"}).setLngLat([latest.lng, latest.lat]).addTo(OMAP);
+  CPINS.forEach(m => m.remove());
+  CPINS = [];
+  courierList().forEach(c => {
+    const w = whereOf(c.id) || {}, latest = w.latest, o = isOnline(latest), show = MAPF === "all" || MAPF === c.id;
+    const track = show ? todayTrack(w.track || [], now).map(p => [p.lng, p.lat]) : [];
+    const src = OMAP.getSource(ensureTrack(c.id, c.color));
+    if (src) src.setData(track.length > 1 ? {type: "Feature", geometry: {type: "LineString", coordinates: track}} : {type: "FeatureCollection", features: []});
+    if (!show || !latest || latest.lat == null || latest.lng == null) return;
+    const el = document.createElement("div");
+    el.className = "rashad-m cc" + (o ? " on" : "");
+    el.style.setProperty("--cc", c.color);
+    el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">${e(c.name.slice(0, 1))}</span><span class="rm-tag">${e(c.name + " · " + seenShort(latest))}</span>`;
+    CPINS.push(new maplibregl.Marker({element: el, anchor: "center"}).setLngLat([latest.lng, latest.lat]).addTo(OMAP));
+  });
 }
 async function loadWhere() {
   if (!(ADMIN() && SCRIPT_URL) || document.hidden) return;
-  try { RASHAD = await sheetApi({action: "where", key: ADMIN()}); }
-  catch { if (!RASHAD) RASHAD = {latest: null, track: []}; }
-  drawRashad();
-  drawCourier();
+  try { WHERE = (await sheetApi({action: "where_all", key: ADMIN()})) || []; }
+  catch (err) {
+    try {  // старый скрипт: только основной курьер
+      const w = await sheetApi({action: "where", key: ADMIN()}), m = courierList().find(c => c.main) || courierList()[0];
+      WHERE = [{id: m.id, name: m.name, color: m.color, main: true, latest: w && w.latest, track: (w && w.track) || []}];
+    } catch { if (!WHERE.length) WHERE = []; }
+  }
+  drawCouriersLive();
+  if (typeof drawCourier === "function") drawCourier();
   if (OMAP) drawOwnerMap();
 }
 setInterval(loadWhere, 45000);
@@ -814,8 +863,17 @@ $("omapMe").onclick = () => {
   }, () => toast("Нет доступа к геопозиции", true), {enableHighAccuracy: true, timeout: 10000});
 };
 $("omapFit").onclick = () => { const m = mapPoints(); fitAll(m.stops.map(x => x.ll).concat(m.toSend.map(x => x.ll), m.done.map(x => x.ll))); };
-$("mapRashad").onclick = () => { const ll = rashadLL() || (RASHAD && RASHAD.latest && RASHAD.latest.lat != null ? [RASHAD.latest.lat, RASHAD.latest.lng] : null);
-  if (ll && OMAP) OMAP.flyTo({center: [ll[1], ll[0]], zoom: 13, duration: REDUCED() ? 0 : 600}); else if (!ll) toast("Рашад ещё не передавал местоположение"); };
+document.addEventListener("click", ev => {
+  const f = ev.target.closest && ev.target.closest("[data-mapf]");
+  if (f) { MAPF = f.dataset.mapf; OMAP_KEY = ""; drawOwnerMap(); drawCouriersLive(); return; }
+  const b = ev.target.closest && ev.target.closest("[data-cfly]");
+  if (!b) return;
+  const id = b.dataset.cfly, c = courierList().find(x => x.id === id), l = (whereOf(id) || {}).latest;
+  if (courierList().length > 1) { MAPF = MAPF === id ? "all" : id; OMAP_KEY = ""; drawOwnerMap(); drawCouriersLive(); }
+  const ll = courierLL(id) || (l && l.lat != null ? [l.lat, l.lng] : null);
+  if (ll && OMAP) OMAP.flyTo({center: [ll[1], ll[0]], zoom: 13, duration: REDUCED() ? 0 : 600});
+  else if (!ll && courierList().length < 2) toast(`${c ? c.name : "Курьер"} ещё не передавал местоположение`);
+});
 addEventListener("resize", () => { if (mapVisible()) { drawOwnerMap(); OMAP && OMAP.resize(); } });
 
 // ---------- главный экран: «Сегодня», «Новые», «Впереди», «Архив» ----------
@@ -863,8 +921,8 @@ function drawOrders(anim) {
   if (FIND) { box.innerHTML = searchHtml(); return; }
   if (OTAB === "fbs") { box.innerHTML = `<button type="button" class="m-btn ghost o-back" data-otab="fresh">${ic("back")}К новым заказам</button><div class="m-fbs">${fbsBoardHtml(ORDERS, {deliv: DELIV, local: loadFbsState(fbsStore()), pending: FBS_PENDING_CB})}</div>`; return; }
   let n = 0;
-  const cards = list => `<div class="o-cards">${list.map(([p, i, o]) => orderCard(p, i, n++, o)).join("")}</div>`;
-  const sec = (cls, icon, title, list, extra = "", sub = "") => list.length ? `<section class="o-sec ${cls}"><h2 class="o-sh">${ic(icon, "s")}<span>${title}</span><em>${list.length}</em>${sub ? `<small>${sub}</small>` : ""}</h2>${extra}${cards(list)}</section>` : "";
+  const cards = list => `<div class="o-cards">${list.filter(cfPass).map(([p, i, o]) => orderCard(p, i, n++, o)).join("")}</div>`;
+  const sec = (cls, icon, title, list, extra = "", sub = "") => (list = list.filter(cfPass)).length ? `<section class="o-sec ${cls}"><h2 class="o-sh">${ic(icon, "s")}<span>${title}</span><em>${list.length}</em>${sub ? `<small>${sub}</small>` : ""}</h2>${extra}${cards(list)}</section>` : "";
   const empty = (icon, t, s) => `<div class="m-empty"><div class="m-empty-ic">${ic(icon)}</div><b>${t}</b><p>${s}</p></div>`;
   let html = "";
   if (OTAB === "today") {
@@ -875,8 +933,8 @@ function drawOrders(anim) {
     if (!work.length && !b.today.done.length && !b.today.cancel.length && !retLists().all.length)
       html = empty("cal", "На сегодня заказов нет", b.fresh.send.length ? "Новые заказы ждут отправки во вкладке «Новые»." : "Когда поставите дату «сегодня», заказ появится здесь.");
   } else if (OTAB === "fresh") {
-    html = sec("s-send", "send", "Нужно отправить Рашаду", b.fresh.send.sort(([a], [c]) => new Date(c.in_process_at) - new Date(a.in_process_at)), "", "нужен ЦБ")
-      + sec("s-nodate", "cal", "У Рашада без даты", b.fresh.nodate, "", "поставьте дату");
+    html = sec("s-send", "send", "Нужно отправить курьеру", b.fresh.send.sort(([a], [c]) => new Date(c.in_process_at) - new Date(a.in_process_at)), "", "нужен ЦБ")
+      + sec("s-nodate", "cal", manyCouriers() ? "У курьеров без даты" : "У курьера без даты", b.fresh.nodate, "", "поставьте дату");
     if (!html) html = empty("checkc", "Всё разобрано", "Новых заказов и заказов без даты нет.");
     if (b.fbs) html += fbsLink(b.fbs);
   } else if (OTAB === "ahead") {
@@ -888,17 +946,19 @@ function drawOrders(anim) {
     const s = sumMoney(done, DELIV, PRICES, ozPayCache());
     const chips = [["1", "Вчера"], ["7", "7 дней"], ["30", "30 дней"], ["all", "Всё"]].map(([k, v]) => `<button type="button" data-arch="${k}" aria-pressed="${ARCH.preset === k}">${v}</button>`).join("");
     html = `<div class="o-arch"><div class="o-seg">${chips}</div><label class="o-date">${ic("cal", "s")}<input type="date" id="archDay" value="${ARCH.preset === "day" ? ARCH.from : ""}" max="${addDaysIso(todayIso(), -1)}" aria-label="Выбрать день"></label></div>
-      <div class="o-sum3 arch"><div><span>Доставлено</span><b>${s.n}</b></div><div><span>Товар</span><b>${money(s.goods)} ₽</b></div><div><span>Рашаду</span><b>${money(s.courier)} ₽</b></div><div class="${s.profit < 0 ? "neg" : "pos"}"><span>Прибыль</span><b>${s.profitKnown ? money(s.profit) + " ₽" : "—"}</b></div></div>`;
+      <div class="o-sum3 arch"><div><span>Доставлено</span><b>${s.n}</b></div><div><span>Товар</span><b>${money(s.goods)} ₽</b></div><div><span>${manyCouriers() ? "Курьерам" : "Курьеру"}</span><b>${money(s.courier)} ₽</b></div><div class="${s.profit < 0 ? "neg" : "pos"}"><span>Прибыль</span><b>${s.profitKnown ? money(s.profit) + " ₽" : "—"}</b></div></div>`;
     const byDay = {};
     done.forEach(x => (byDay[x[2].day] = byDay[x[2].day] || []).push(x));
     html += Object.keys(byDay).sort().reverse().map(day => sec("s-done", "checkc", dayTitle(day), byDay[day])).join("")
       + (cancel.length ? `<details class="o-sec s-cancel"><summary class="o-sh">${ic("x", "s")}<span>Отменено за период</span><em>${cancel.length}</em>${ic("chev", "s m-chev")}</summary>${cards(cancel)}</details>` : "");
     if (!list.length) html += empty("orders", "За этот период пусто", "Выберите другой период или день.");
   }
-  box.innerHTML = html;
+  if (CF !== "all" && !/o-card/.test(html) && OTAB !== "archive") html += empty("user", `У ${courierGen(courierName0(CF))} здесь пусто`, "Выберите «Все» или другого курьера.");
+  box.innerHTML = (ADMIN() ? courierBar("oz") : "") + html;
+  selPaint();
 }
 
-const fbsLink = n => `<button type="button" class="o-fbs" data-otab="fbs">${ic("box", "s")}<span><b>FBS склад · ${n}</b><small>Отгружает Ozon со склада, Рашаду не уходят</small></span>${ic("chev", "s")}</button>`;
+const fbsLink = n => `<button type="button" class="o-fbs" data-otab="fbs">${ic("box", "s")}<span><b>FBS склад · ${n}</b><small>Отгружает Ozon со склада, курьеру не уходят</small></span>${ic("chev", "s")}</button>`;
 function searchHtml() {
   const q = FIND;
   const hits = ORDERS.map((p, i) => [p, i]).filter(([p]) => {
@@ -910,13 +970,13 @@ function searchHtml() {
   return `<section class="o-sec"><h2 class="o-sh">${ic("search", "s")}<span>Найдено</span><em>${hits.length}</em></h2><div class="o-cards">${hits.map(([p, i, o], n) => orderCard(p, i, n, o)).join("")}</div></section>`;
 }
 
-// Сводка дня: прогресс доставок, товар, оплата Рашаду и прибыль за сегодня
+// Сводка дня: прогресс доставок, товар, оплата курьеру и прибыль за сегодня
 function drawOwnerDash(b) {
   try {
     const el = $("ownerDash");
     if (!el) return;
     if (!ADMIN()) {
-      el.innerHTML = `<div class="m-banner">${ic("link")}<span>Подключите таблицу доставок, чтобы отправлять заказы Рашаду</span><button type="button" class="m-btn tint sm" data-view="settings">Подключить</button></div>`;
+      el.innerHTML = `<div class="m-banner">${ic("link")}<span>Подключите таблицу доставок, чтобы отправлять заказы курьеру</span><button type="button" class="m-btn tint sm" data-view="settings">Подключить</button></div>`;
       return;
     }
     b = b || BUCKETS();
@@ -927,9 +987,9 @@ function drawOwnerDash(b) {
     const ozLate = (ORDERS || []).filter(p => !isFbs(p) && ozState(p) === "late").length;
     const attn = [
       b.fresh.send.length && ["fresh", `${plural(b.fresh.send.length, "новый заказ ждёт", "новых заказа ждут", "новых заказов ждут")} отправки`, "amber"],
-      b.fresh.nodate.length && ["fresh", `${plural(b.fresh.nodate.length, "заказ", "заказа", "заказов")} у Рашада без даты`, "amber"],
+      b.fresh.nodate.length && ["fresh", `${plural(b.fresh.nodate.length, "заказ", "заказа", "заказов")} у курьера без даты`, "amber"],
       late && ["today", `${plural(late, "заказ", "заказа", "заказов")} с прошедшей датой`, "red"],
-      notAcc && ["today", `Рашад ещё не принял ${plural(notAcc, "заказ", "заказа", "заказов")}`, "amber"],
+      notAcc && ["today", `Курьер ещё не принял ${plural(notAcc, "заказ", "заказа", "заказов")}`, "amber"],
       ozLate && ["today", `Ozon не подтвердил доставку · ${ozLate}`, "red"],
     ].filter(Boolean);
     const day = new Date().toLocaleDateString("ru-RU", {weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Moscow"});
@@ -937,7 +997,7 @@ function drawOwnerDash(b) {
       <div class="o-day-h"><div><span class="o-day-k">${e(day[0].toUpperCase() + day.slice(1))}</span><b>${total ? `Доставлено <span data-count="${t.done.length}">${t.done.length}</span> из ${total}` : "На сегодня пусто"}</b></div>
       <div class="o-ring" style="--p:${pct}"><span>${Math.round(pct * 100)}%</span></div></div>
       <div class="m-bar o-bar"><i style="--p:${pct}"></i></div>
-      <div class="o-sum3"><div><span>Товар</span><b>${money(s.goods)} ₽</b></div><div><span>Рашаду</span><b>${money(s.courier)} ₽</b></div><div class="${s.profit < 0 ? "neg" : "pos"}"><span>Прибыль</span><b>${s.profitKnown ? money(s.profit) + " ₽" : "—"}</b></div></div>
+      <div class="o-sum3"><div><span>Товар</span><b>${money(s.goods)} ₽</b></div><div><span>${manyCouriers() ? "Курьерам" : "Курьеру"}</span><b>${money(s.courier)} ₽</b></div><div class="${s.profit < 0 ? "neg" : "pos"}"><span>Прибыль</span><b>${s.profitKnown ? money(s.profit) + " ₽" : "—"}</b></div></div>
       ${attn.length ? `<div class="o-attn">${attn.map(([tab, txt, c]) => `<button type="button" class="o-attn-i ${c}" data-focus="${tab}"><i></i><span>${e(txt)}</span>${ic("chev", "s")}</button>`).join("")}</div>` : ""}
     </section>`;
     tickCount(el);
@@ -1004,7 +1064,7 @@ function statusPill(p, o) {
 function moneyRow(m, cat) {
   if (cat === "cancel") return "";
   const prof = m.profit == null ? "—" : (m.profit < 0 ? "−" : "") + money(m.profit) + " ₽";
-  return `<div class="o-money"><div><span>Товар</span><b>${money(m.goods)} ₽</b></div><div><span>${m.planned ? "Рашаду (план)" : m.auto ? "Рашаду · Ozon" : "Рашаду"}</span><b>${money(m.courier)} ₽</b></div>` +
+  return `<div class="o-money"><div><span>Товар</span><b>${money(m.goods)} ₽</b></div><div><span>${m.planned ? "Курьеру (план)" : m.auto ? "Курьеру · Ozon" : "Курьеру"}</span><b>${money(m.courier)} ₽</b></div>` +
     `<div class="lv-${m.level || "x"} ${m.profit != null && m.profit < 0 ? "neg" : ""}"><span>Прибыль</span><b>${prof}</b></div></div>`;
 }
 function orderCard(p, i, n = 0, o) {
@@ -1019,7 +1079,7 @@ function orderCard(p, i, n = 0, o) {
   const m = orderMoney(p, d, PRICES, ozPayCache());
   const act = primaryActions(p, i);
   return `<article class="o-card st-${st.cat}${o.late ? " late" : ""}" data-card="${i}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
-    <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${statusPill(p, o)}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
+    <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
     <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
     <div class="o-meta"><span>${ic("box", "s")}${e(fmtLine(p))} · ${kgText(orderKg(p))}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
     ${st.cat === "courier" || st.cat === "done" ? flowLine(p) : ""}
@@ -1044,11 +1104,11 @@ function primaryActions(p, i) {
   return `<button type="button" class="m-btn ${needSheet ? "okt" : "warn"}" data-delivered="${e(p.posting_number)}" data-ozon="${needOzon ? 1 : 0}">${ic("check")}${needSheet ? "Доставлено" : oz === "late" ? "Повторить в Ozon" : "Отметить в Ozon"}</button>`;
 }
 
-// «Отправить курьеру»: подтверждение в шторке — ЦБ, оплата Рашаду (доставка + подъём), день и время
+// «Отправить курьеру»: подтверждение в шторке — ЦБ, оплата курьеру (доставка + подъём), день и время
 function openSendSheet(posting, rep) {
   const p = ORDERS.find(x => x.posting_number === posting);
   if (!p) return;
-  if (isFbs(p)) { OTAB = "fbs"; drawOrders(true); toast("FBS остаётся на складе и Рашаду не отправляется"); return; }
+  if (isFbs(p)) { OTAB = "fbs"; drawOrders(true); toast("FBS остаётся на складе и курьеру не отправляется"); return; }
   const a = (p.customer || {}).address || {}, prr = p.prr_option || {};
   const [area, rest] = addrParts(a.address_tail || a.city || "Адрес из заказа Ozon");
   const ozl = ozonLogistics(p, ozPayCache()), dlv = Math.round(ozl.delivery), lift = Math.round(ozl.lift);
@@ -1058,20 +1118,21 @@ function openSendSheet(posting, rep) {
   const om = old && /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(old.date || ""), oDate = om ? `${om[3]}-${om[2]}-${om[1]}` : "";
   const oCb = old ? String(old.cb || "").replace(/^ЦБ-?/i, "") : "";
   $("sheetPanel").innerHTML = `<div class="grab"></div>
-<div class="m-sh-head"><div><div class="m-eyebrow">${ic(old ? "swap" : "send", "s")}${old ? "Замена · вместо " + e(old.cb || rep.old) : "Отправка Рашаду"}</div><h2>${e(area)}</h2><div class="mut">${e(rest || posting)}</div></div>
+<div class="m-sh-head"><div><div class="m-eyebrow">${ic(old ? "swap" : "send", "s")}${old ? "Замена · вместо " + e(old.cb || rep.old) : "Отправка курьеру"}</div><h2>${e(area)}</h2><div class="mut">${e(rest || posting)}</div></div>
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
 <div class="m-facts">
   <div><span>Груз</span><b>${e(fmtLine(p))}</b><small>${kgText(orderKg(p))}</small></div>
   <div><span>Подъём</span><b>${e(unloadText(prr))}</b><small>${lift ? "в заказе " + rub(lift) : "не заказан"}</small></div>
   <div><span>Окно Ozon</span><b>${e(win || "—")}</b><small>${e(posting)}</small></div>
 </div>
-${old ? `<div class="o-replnote">${ic("swap", "s")}<span>После отправки заказ <b>${e(old.cb || rep.old)}</b> (${e(addrParts(old.address)[0])}) станет «Отменён», Рашаду придёт уведомление.</span></div>` : ""}
+${old ? `<div class="o-replnote">${ic("swap", "s")}<span>После отправки заказ <b>${e(old.cb || rep.old)}</b> (${e(addrParts(old.address)[0])}) станет «Отменён», курьеру придёт уведомление.</span></div>` : ""}
 <form class="send m-send" data-send="${e(posting)}"${old ? ` data-replold="${e(rep.old)}"` : ""}>
   <label class="m-cbfield"><span>Номер ЦБ из 1С</span><span class="pref">ЦБ-<input name="cb" placeholder="970" value="${e(oCb)}" aria-label="Номер ЦБ" inputmode="numeric" autocomplete="off" required></span></label>
-  <div class="m-pay"><div class="m-pay-h"><span>Оплата Рашаду</span><b id="sendTotal">${rub(dlv + lift)}</b></div>
+  ${manyCouriers() ? `<div class="m-fl"><span>Кто повезёт</span>${courierPicker(old ? cidOf(old) : defaultCid(), oDate)}</div>` : ""}
+  <div class="m-pay"><div class="m-pay-h"><span>Оплата курьеру</span><b id="sendTotal">${rub(dlv + lift)}</b></div>
     <div class="g2"><label><span>Доставка, ₽<i class="o-oz${dlv ? "" : " off"}">из Ozon</i></span><input name="delivery_pay" inputmode="numeric" value="" placeholder="${dlv}" data-oz="${dlv}"></label>
     <label><span>Подъём, ₽<i class="o-oz${lift ? "" : " off"}">из Ozon</i></span><input name="lift_pay" inputmode="numeric" value="" placeholder="${lift}" data-oz="${lift}"></label></div>
-    <p class="o-ozhint">${dlv || lift ? "Пусто — возьмём сумму из Ozon. Впишите своё, если платите Рашаду иначе." : "В заказе Ozon нет суммы доставки и подъёма — впишите оплату Рашаду."}</p></div>
+    <p class="o-ozhint">${dlv || lift ? "Пусто — возьмём сумму из Ozon. Впишите своё, если платите курьеру иначе." : "В заказе Ozon нет суммы доставки и подъёма — впишите оплату курьеру."}</p></div>
   <div class="m-fl"><span>Когда везти</span>
     <div class="m-seg" role="group" aria-label="День доставки">
       <button type="button" data-day="${iso(0)}" aria-pressed="${oDate === iso(0)}">Сегодня</button><button type="button" data-day="${iso(1)}" aria-pressed="${oDate === iso(1)}">Завтра</button>
@@ -1081,9 +1142,9 @@ ${old ? `<div class="o-replnote">${ic("swap", "s")}<span>После отправ
   <details class="m-more-f"${old && (oi.foreman || oi.note) ? " open" : ""}><summary>${ic("note", "s")}Прораб и пометка для курьера${ic("chev", "s m-chev")}</summary>
     <label>Телефон прораба<input name="foreman" type="tel" value="${e(oi.foreman || "")}" placeholder="+7 900 000-00-00" maxlength="30"></label>
     <label>Пометка для курьера<textarea name="note" rows="3" maxlength="2000" placeholder="Например: позвонить прорабу за час">${e(old ? [oi.note, "Замена заказа " + (old.cb || rep.old)].filter(Boolean).join("\n") : "")}</textarea></label>
-    ${a.comment ? `<p class="m-hint">Комментарий покупателя «${e(a.comment)}» Рашад увидит автоматически.</p>` : ""}
+    ${a.comment ? `<p class="m-hint">Комментарий покупателя «${e(a.comment)}» курьер увидит автоматически.</p>` : ""}
   </details>
-  <p class="m-hint">${ic("alert", "s")}Финансы магазина Рашаду не уходят — только адрес, груз и его оплата.</p>
+  <p class="m-hint">${ic("alert", "s")}Финансы магазина курьеру не уходят — только адрес, груз и его оплата.</p>
   <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Отмена</button><button class="f1 m-go">${ic(old ? "swap" : "send")}${old ? "Заменить" : "Отправить"} · <span id="sendTotal2">${rub(dlv + lift)}</span></button></div>
 </form>`;
   sheetShow();
@@ -1141,7 +1202,7 @@ function moneyBlock(p, d) {
     ${m.clientDelivery ? row("Доставка от клиента", plus(m.clientDelivery), "", "по данным Ozon") : ""}${m.clientLift ? row("Подъём от клиента", plus(m.clientLift), "", "по данным Ozon") : ""}${!m.clientDelivery && !m.clientLift ? row("Доставка и подъём", "в Ozon нет суммы", "mut") : ""}
     ${row("Клиент платит", plus(m.client), "tot")}
     ${t ? row(`Комиссия Ozon, эквайринг, сбор`, minus(t.commission + t.acquiring + t.fee)) + row("НДС к уплате", minus(t.vat)) + row("Себестоимость плитки", minus(t.cost)) : ""}
-    ${row(m.planned ? "Рашаду (план)" : "Рашаду", minus(m.courier), "", `доставка ${money(m.courierDelivery)}${oz(m.deliveryAuto)} + подъём ${money(m.courierLift)}${oz(m.liftAuto)}`)}
+    ${row(m.planned ? "Курьеру (план)" : "Курьеру", minus(m.courier), "", `доставка ${money(m.courierDelivery)}${oz(m.deliveryAuto)} + подъём ${money(m.courierLift)}${oz(m.liftAuto)}`)}
     ${m.profit != null ? row("Прибыль по заказу", (m.profit < 0 ? "−" : "") + money(m.profit) + " ₽", "tot " + (m.profit < 0 ? "neg" : "pos")) : row("Прибыль", "не считается — не плитка 60×60/60×120", "mut")}
     <button type="button" class="o-link" data-open="${e(p.posting_number)}">${ic("calc", "s")}Подробный расчёт ₽/м²</button>
   </section>`;
@@ -1159,7 +1220,7 @@ function infoBlock(p, d) {
     ${row("lift", "Разгрузка", e(d ? d.unload || "Нет" : unloadText(p.prr_option)))}
     ${row("user", "Получатель", e(name), phone ? e(phone) + (d.ext ? " · доб. " + e(d.ext) : "") : "")}
     ${info.foreman ? row("phone", "Прораб", e(info.foreman)) : ""}
-    ${info.note ? row("note", "Пометка для Рашада", e(info.note)) : ""}
+    ${info.note ? row("note", "Пометка для курьера", e(info.note)) : ""}
   </section>`;
 }
 function editForm(p, d) {
@@ -1180,10 +1241,10 @@ function editForm(p, d) {
     <div class="o-f2">${f("packs", "Упаковки / товар", d.packs)}${f("unload", "Разгрузка", d.unload, 'placeholder="Нет / Лифт, эт. 5"')}</div>
     <div class="o-f2">${f("delivery", `Доставка, ₽<i class="o-oz${pay.deliveryAuto ? "" : " off"}">из Ozon</i>`, num(d.delivery) > 0 ? d.delivery : "", `inputmode="numeric" placeholder="${ozl.delivery}" data-oz="${ozl.delivery}"`)}${f("lift", `Подъём, ₽<i class="o-oz${pay.liftAuto ? "" : " off"}">из Ozon</i>`, num(d.lift) > 0 ? d.lift : "", `inputmode="numeric" placeholder="${ozl.lift}" data-oz="${ozl.lift}"`)}</div>
     <p class="o-ozhint">Пустое поле — сумма из Ozon (доставка ${money(ozl.delivery)} ₽, подъём ${money(ozl.lift)} ₽). Вписанное вами главнее.</p>
-    <div class="o-total">Рашаду всего: <b data-edittotal>${rub(pay.delivery + pay.lift)}</b></div>
+    <div class="o-total">Курьеру всего: <b data-edittotal>${rub(pay.delivery + pay.lift)}</b></div>
     ${f("foreman", "Телефон прораба", info.foreman, 'type="tel" placeholder="+7 900 000-00-00"')}
-    <label><span>Пометка для Рашада</span><textarea name="note" rows="2" maxlength="2000">${e(info.note)}</textarea></label>
-    <p class="m-hint">${ic("pin", "s")}При смене адреса точка на карте найдётся заново. Рашад получит уведомление об изменении.</p>
+    <label><span>Пометка для курьера</span><textarea name="note" rows="2" maxlength="2000">${e(info.note)}</textarea></label>
+    <p class="m-hint">${ic("pin", "s")}При смене адреса точка на карте найдётся заново. Курьер получит уведомление об изменении.</p>
     <button class="m-btn pri o-save">${ic("check")}Сохранить изменения</button>
   </form>`;
 }
@@ -1200,12 +1261,12 @@ function retMakeBtn(d) {
   if (!d || isReturnRow(d) || isFbsSheetRow(d)) return "";
   const ex = DELIV[d.posting + RETURN_SUFFIX];
   if (ex && ex.status !== "Отменён") return `<button type="button" class="o-dbtn" data-retshow="${e(ex.posting)}">${ic("ret")}<span><b>Возврат оформлен · ${e(returnOf(ex).label)}</b><small>Открыть карточку возврата</small></span></button>`;
-  return `<button type="button" class="o-dbtn ret" data-retmake="${e(d.posting)}">${ic("ret")}<span><b>Оформить возврат</b><small>Рашад заберёт плитку у клиента · цена по договорённости</small></span></button>`;
+  return `<button type="button" class="o-dbtn ret" data-retmake="${e(d.posting)}">${ic("ret")}<span><b>Оформить возврат</b><small>Курьер заберёт плитку у клиента · цена по договорённости</small></span></button>`;
 }
 function retCardM(r) {
   const ret = returnOf(r), [area, rest] = addrParts(r.address || "Адрес уточняется"), active = ret.state === "todo" || ret.state === "warned";
-  const price = ret.agreed ? `<span class="rt-pr ok">Рашаду ${money(+ret.agreed)} ₽</span>`
-    : ret.asked ? `<span class="rt-pr ask">Рашад просит ${money(+ret.asked)} ₽</span>` : `<span class="rt-pr">Цена по договорённости · Рашад впишет сам</span>`;
+  const price = ret.agreed ? `<span class="rt-pr ok">Курьеру ${money(+ret.agreed)} ₽</span>`
+    : ret.asked ? `<span class="rt-pr ask">Курьер просит ${money(+ret.asked)} ₽</span>` : `<span class="rt-pr">Цена по договорённости · курьер впишет сам</span>`;
   const acts = [
     ret.asked && !ret.agreed && ret.state !== "cancel" ? `<button type="button" class="m-btn okt" data-retaccept="${e(r.posting)}">${ic("check")}Принять ${money(+ret.asked)} ₽</button>` : "",
     active ? `<button type="button" class="m-btn tint" data-retremind="${e(r.posting)}">${ic("bell")}Напомнить</button>` : "",
@@ -1237,11 +1298,11 @@ async function signedJwts() {
   for (const aud of await sheetApi({action: "push_targets", key: ADMIN()})) jwts[aud] = await vapidJwt(aud, jwk);
   return jwts;
 }
-// Оформить возврат: новая строка (без пуша «Новый заказ»), затем отдельный пуш Рашаду с текстом возврата
+// Оформить возврат: новая строка (без пуша «Новый заказ»), затем отдельный пуш курьеру с текстом возврата
 async function makeReturn(posting) {
   const d = DELIV[posting];
   assertRashadPath(ORDERS.find(x => x.posting_number === posting), d);
-  const note = prompt(`Возврат ${d.cb}: что передать Рашаду?`, RETURN_NOTE);
+  const note = prompt(`Возврат ${d.cb}: что передать курьеру?`, RETURN_NOTE);
   if (note === null) return false;
   const data = returnRowFrom(d, note);
   if (DELIV[data.posting]) throw new Error("Возврат по этому заказу уже есть в таблице");
@@ -1249,7 +1310,7 @@ async function makeReturn(posting) {
   DELIV[row.posting] = row;
   let pushed = 0;
   try { pushed = (await sheetApi({action: "remind", key: ADMIN(), posting: row.posting, text: `Забрать возврат ${d.cb}. ${String(note).trim() || RETURN_NOTE}. Цена — по договорённости, впишите свою в приложении.`, jwts: await signedJwts()})).pushed || 0; } catch {}
-  toast(pushed ? "Возврат оформлен ✓ Рашаду ушло уведомление" : "Возврат оформлен ✓ Рашад увидит его в приложении");
+  toast(pushed ? "Возврат оформлен ✓ Курьеру ушло уведомление" : "Возврат оформлен ✓ Курьер увидит его в приложении");
   return true;
 }
 document.addEventListener("click", async ev => {
@@ -1265,10 +1326,10 @@ document.addEventListener("click", async ev => {
     else {
       const r = DELIV[posting];
       if (!r || !isReturnRow(r)) throw new Error("Это не возврат");
-      if (ds.retremind) { await sheetApi({action: "remind", key: ADMIN(), posting, text: `Возврат ${r.cb}: ${returnOf(r).note || RETURN_NOTE}`, jwts: await signedJwts()}); toast("Напоминание ушло Рашаду"); }
+      if (ds.retremind) { await sheetApi({action: "remind", key: ADMIN(), posting, text: `Возврат ${r.cb}: ${returnOf(r).note || RETURN_NOTE}`, jwts: await signedJwts()}); toast("Напоминание ушло курьеру"); }
       else if (ds.retaccept) {
         const ask = returnOf(r).asked;
-        if (!ask || !confirm(`Принять цену Рашада за возврат ${r.cb}: ${money(+ask)} ₽? Сумма пойдёт в выплаты.`)) { t.disabled = false; return; }
+        if (!ask || !confirm(`Принять цену курьера за возврат ${r.cb}: ${money(+ask)} ₽? Сумма пойдёт в выплаты.`)) { t.disabled = false; return; }
         DELIV[posting] = await sheetApi({action: "update", key: ADMIN(), posting, data: {delivery: ask, lift: "0"}});
         toast("Цена принята ✓");
       } else if (ds.retcancel) {
@@ -1287,15 +1348,15 @@ function dangerBlock(p, d) {
   const cancelled = d.status === "Отменён", delivered = d.status === "Доставлен";
   if (p.status === "cancelled") return "";
   return `<section class="o-danger">
-    ${cancelled ? `<button type="button" class="o-dbtn" data-restore="${e(p.posting_number)}">${ic("undo")}<span><b>Вернуть в работу</b><small>Заказ снова появится у Рашада</small></span></button>`
-      : delivered ? retMakeBtn(d) : `<button type="button" class="o-dbtn" data-replace="${e(p.posting_number)}">${ic("swap")}<span><b>Заменить на другой заказ</b><small>Этот отменится, Рашаду уйдёт другой с тем же ЦБ и датой</small></span></button>
-      <button type="button" class="o-dbtn red" data-cancelorder="${e(p.posting_number)}">${ic("ban")}<span><b>Отменить заказ</b><small>Рашаду придёт уведомление «Везти не нужно»</small></span></button>`}
+    ${cancelled ? `<button type="button" class="o-dbtn" data-restore="${e(p.posting_number)}">${ic("undo")}<span><b>Вернуть в работу</b><small>Заказ снова появится у курьера</small></span></button>`
+      : delivered ? retMakeBtn(d) : `<button type="button" class="o-dbtn" data-replace="${e(p.posting_number)}">${ic("swap")}<span><b>Заменить на другой заказ</b><small>Этот отменится, курьеру уйдёт другой с тем же ЦБ и датой</small></span></button>
+      <button type="button" class="o-dbtn red" data-cancelorder="${e(p.posting_number)}">${ic("ban")}<span><b>Отменить заказ</b><small>Курьеру придёт уведомление «Везти не нужно»</small></span></button>`}
   </section>`;
 }
 function openSheet(i, keepScroll) {
   const p = ORDERS[i];
   if (!p) return;
-  if (isFbs(p)) { OTAB = "fbs"; drawOrders(true); toast("Действия FBS — на вкладке склада, Рашаду заказ не уходит"); return; }
+  if (isFbs(p)) { OTAB = "fbs"; drawOrders(true); toast("Действия FBS — на вкладке склада, курьеру заказ не уходит"); return; }
   const d = DELIV[p.posting_number], st = cardState(p), a = (p.customer || {}).address || {};
   const done = d && d.status === "Доставлен";
   const tel = d ? telHref(d.phone, d.ext) : "";
@@ -1325,7 +1386,8 @@ function openSheet(i, keepScroll) {
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
 ${d || st.cat === "done" ? `<div class="o-bigstep">${flowLine(p)}</div>` : ""}
 <div class="m-qas">${qa}</div>
-${notes.text ? `<div class="m-quote"><span>Комментарий Рашада</span>${e(notes.text)}</div>` : ""}
+${courierRowHtml(d)}
+${notes.text ? `<div class="m-quote"><span>Комментарий ${e(courierGen(rowCourierName(d)))}</span>${e(notes.text)}</div>` : ""}
 ${editing ? editForm(p, d) : infoBlock(p, d)}
 ${editing ? "" : moneyBlock(p, d)}
 ${editing ? "" : `<details class="o-box o-more"><summary>${ic("clock", "s")}Путь заказа по времени${ic("chev", "s m-chev")}</summary>${flowTimeline(p)}${d && ozState(p) ? `<div class="m-ozs ${ozState(p)}">${OZ_LINE[ozState(p)]}</div>` : ""}</details>
@@ -1340,7 +1402,7 @@ ${primary ? `<div class="sdock">${primary}</div>` : ""}`;
 const closeSheet = () => { EDITING = ""; sheetHide(); };
 const reopen = posting => { const i = ORDERS.findIndex(x => x.posting_number === posting); if (i >= 0 && !$("sheet").hidden) openSheet(i, true); };
 
-// Пуш Рашаду: отмена, замена, новый адрес. Нет ключа уведомлений — Рашад увидит изменения при обновлении списка.
+// Пуш курьеру: отмена, замена, новый адрес. Нет ключа уведомлений — Курьер увидит изменения при обновлении списка.
 async function notifyCourier(posting, text) {
   try {
     const jwk = ownerKey(store.get("dlv_vk"));
@@ -1349,7 +1411,7 @@ async function notifyCourier(posting, text) {
     await sheetApi({action: "remind", key: ADMIN(), posting, text, jwts});
   } catch {}
 }
-// Координаты по адресу (OpenStreetMap), как в правке заказа у Рашада
+// Координаты по адресу (OpenStreetMap), как в правке заказа у курьера
 async function geocodeAddress(address) {
   const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ru&q=" + encodeURIComponent(address), {headers: {"Accept-Language": "ru"}});
   const [hit] = await r.json();
@@ -1384,7 +1446,7 @@ async function saveEditForm(form) {
 async function cancelOrder(posting) {
   const d = DELIV[posting];
   if (!d) return;
-  if (!confirm(`Отменить заказ ${d.cb || posting}?\n\n${d.address}\n\nСтатус станет «Отменён», Рашаду придёт уведомление «Везти не нужно».`)) return false;
+  if (!confirm(`Отменить заказ ${d.cb || posting}?\n\n${d.address}\n\nСтатус станет «Отменён», курьеру придёт уведомление «Везти не нужно».`)) return false;
   DELIV[posting] = await sheetApi({action: "update", key: ADMIN(), posting, data: {status: "Отменён"}});
   notifyCourier(posting, `Заказ отменён${d.cb ? " · " + d.cb : ""}. Везти не нужно.`);
   toast(`${d.cb || "Заказ"} отменён ✓`);
@@ -1398,14 +1460,14 @@ async function restoreOrder(posting) {
   toast("Заказ снова в работе ✓");
   return true;
 }
-// «Заменить на другой заказ»: выбор отправления, которого ещё нет у Рашада, затем обычная отправка с тем же ЦБ и датой
+// «Заменить на другой заказ»: выбор отправления, которого ещё нет у курьера, затем обычная отправка с тем же ЦБ и датой
 function openReplacePicker(posting) {
   const d = DELIV[posting];
   const cands = ORDERS.filter(p => !isFbs(p) && !DELIV[p.posting_number] && ["ship", "way"].includes(stage(p.status)[0]));
   $("sheetPanel").innerHTML = `<div class="grab"></div>
 <div class="m-sh-head"><div><div class="m-eyebrow">${ic("swap", "s")}Замена заказа</div><h2>Вместо ${e(d.cb || posting)}</h2><div class="mut">${e(d.address)}</div></div>
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
-<p class="m-hint">Выберите заказ Ozon, который поедет вместо этого. ${e(d.cb || "")} будет отменён, новый уйдёт Рашаду с тем же ЦБ, датой и временем.</p>
+<p class="m-hint">Выберите заказ Ozon, который поедет вместо этого. ${e(d.cb || "")} будет отменён, новый уйдёт курьеру с тем же ЦБ, датой и временем.</p>
 <form class="o-repl" data-replform="${e(posting)}"><input name="num" placeholder="Номер отправления, например 48210000-0001-1" autocomplete="off" aria-label="Номер отправления"><button class="m-btn pri">Дальше</button></form>
 ${cands.length ? `<div class="o-sh">${ic("orders", "s")}<span>Ещё не отправлены</span><em>${cands.length}</em></div><div class="o-pick">${cands.map(p => {
     const a = (p.customer || {}).address || {};
@@ -1425,139 +1487,7 @@ async function loadPays() {
     if (!/Неизвестное действие/.test(err.message || "")) PAYS_ERR = "Не удалось загрузить выплаты";
   }
 }
-// Раздел «Курьер»: карточка Рашада (связь, батарея, прогресс дня) и выплаты
-function drawCourier() {
-  const el = $("rashadCard");
-  if (!el) return;
-  if (!(ADMIN() && SCRIPT_URL)) { el.innerHTML = `<div class="m-empty"><div class="m-empty-ic">${ic("link")}</div><b>Таблица доставок не подключена</b><p>Вставьте ссылку доступа в настройках.</p><button type="button" class="m-btn tint" data-view="settings">Открыть настройки</button></div>`; return; }
-  const latest = RASHAD && RASHAD.latest, on = rashadOnline(latest), today = todayStr();
-  const rows = Object.values(DELIV || {}).filter(isMainRow);
-  let active = 0, accepted = 0, agreed = 0, enroute = 0, onsite = 0, doneToday = 0, kg = 0;
-  for (const r of rows) {
-    if (r.status === "Доставлен" && String(r.delivered_at || "").includes(today.slice(0, 5))) doneToday++;
-    if (r.status !== "Новый" && r.status !== "Согласован") continue;
-    const p = ORDERS.find(x => x.posting_number === r.posting);
-    if (p && (p.status === "cancelled" || p.status === "delivered")) continue;
-    active++;
-    if (p) kg += orderKg(p);
-    const n = courierNotes(r.courier_comment);
-    if (isAccepted(r)) accepted++;
-    if (agreementOf(r)) agreed++;
-    if (n.enroute && !n.onsite) enroute++;
-    if (n.onsite) onsite++;
-  }
-  const total = active + doneToday, pct = total ? doneToday / total : 0;
-  const batt = latest && latest.battery != null ? Math.round(latest.battery * 100) : null;
-  const stat = (v, t) => `<div><b>${v}</b><span>${t}</span></div>`;
-  el.innerHTML = `<section class="m-card m-rashad">
-    <div class="m-rh"><span class="m-ava ${on ? "on" : ""}">Р</span><div class="grow"><b>Рашад</b><span class="${on ? "m-on" : ""}" data-rseen>${e(geoSeenText(latest, Date.now()))}</span></div>
-    ${batt != null ? `<span class="m-batt ${batt < 20 ? "low" : ""}" title="Заряд телефона"><i style="--b:${batt}"></i>${batt}%</span>` : ""}</div>
-    <div class="m-prog"><div class="m-prog-h"><span>Сегодня</span><b>${doneToday} из ${total} доставлено</b></div><div class="m-bar"><i style="--p:${pct}"></i></div></div>
-    <div class="m-rstats">${stat(accepted, "принял")}${stat(agreed, "согласовал")}${stat(enroute, "в пути")}${stat(onsite, "на месте")}${stat(kgText(kg).replace("~", ""), "в машине")}</div>
-    <div class="m-ract"><button type="button" class="m-btn tint" data-view="map">${ic("map")}На карте</button>
-    <a class="m-btn ghost" href="courier.html?admin=1" target="_blank" rel="noopener">${ic("truck")}Экран Рашада</a></div>
-    <p class="m-hint">Местоположение приходит, пока у Рашада открыто приложение.</p>
-  </section>${rashadOrdersHtml()}`;
-}
-
-function rashadOrdersHtml() {  // заказы у Рашада с текущим этапом
-  const items = (ORDERS || []).map((p, i) => [p, i]).filter(([p]) => !isFbs(p) && otabCategory(p) === "courier").map(([p, i]) => [p, i, flowOf(p)]).sort((a, b) => b[2].cur - a[2].cur);
-  if (!items.length) return "";
-  return `<section class="m-card m-board"><div class="m-card-h"><h2>Сейчас у Рашада <em>${items.length}</em></h2></div><ul>${items.map(([p, i, f]) => {
-    const d = DELIV[p.posting_number];
-    return `<li><button type="button" class="m-brow k-${f.now.k}" data-board="${i}"><span class="m-brow-ic">${ic(f.now.icon, "s")}</span>` +
-      `<span class="m-brow-t"><b>${e(d && d.cb ? d.cb : "Без ЦБ")} · ${e(addrParts((d && d.address) || "")[0])}</b><small>${e(fmtLine(p))}</small></span>` +
-      `<span class="m-brow-s"><b>${e(f.now.label)}</b><small>${e(f.now.when || "")}</small></span><span class="m-brow-bar"><i style="--p:${f.cur / 6}"></i></span></button></li>`;
-  }).join("")}</ul></section>`;
-}
-let PAY_C = "";  // выбранный курьер в «Выплатах» (пусто — основной)
-function payoutsHtml() {
-  if (PAYS_ERR) return `<section class="m-card m-errcard" role="alert"><div class="m-empty-ic red">${ic("alert")}</div><b>Не удалось загрузить выплаты</b>
-    <p>Таблица сейчас не ответила. Суммы не показываем, чтобы не перепутать начисленное с остатком к оплате.</p>
-    <button type="button" class="m-btn pri" data-pay-retry>${ic("refresh")}Повторить</button></section>`;
-  const list = courierList(), name = list.some(c => c.name === PAY_C) ? PAY_C : mainCourier();
-  const isMain = !!(list.find(c => c.name === name) || {main: true}).main;
-  const rows = rowsOfCourier(Object.values(DELIV), name, isMain, otherCouriers());
-  const rep = deliveryReport(rows, paysOfCourier(PAYS, name, isMain, otherCouriers()));
-  const left = rep.hasPayments ? rep.left : rep.done.pay;
-  const today = new Date().toISOString().slice(0, 10);
-  const pays = [...rep.payments].reverse().map(p => `<li><div><b>${rub(num(p.amount))}</b><small>${e(p.date)}${payCommentText(p) ? " · " + e(payCommentText(p)) : ""}</small></div>` +
-    `${p.id ? `<button type="button" class="m-del" data-unpay="${e(p.id)}" aria-label="Удалить выплату">${ic("x", "s")}</button>` : ""}</li>`).join("");
-  const months = rep.months.map(m => `<li><div><b>${e(m.label)}</b><small>${plural(m.n, "доставка", "доставки", "доставок")} · доставка ${rub(m.delivery)} · подъём ${rub(m.lift)}</small></div><b>${rub(m.pay)}</b></li>`).join("");
-  const tabs = list.length > 1 ? `<div class="m-chips d-ctabs" role="tablist" aria-label="Курьер">${list.map(c => `<button type="button" role="tab" aria-selected="${c.name === name}" data-payc="${e(c.name)}"><i class="m-ava sm">${e(c.name.slice(0, 1))}</i>${e(c.name)}</button>`).join("")}</div>` : "";
-  const cash = rep.cash && rep.cash.n ? `<div class="d-cashdue"><div class="d-cd-h">${ic("cash")}<div><span>Наличные к сдаче</span><b class="num">${rub(rep.cash.due)}</b></div></div>
-    <ul class="m-rows">${rep.cash.rows.map(r => `<li><div><b>${e(r.cb)}</b><small>${e(shortDate(r.date || ""))} · ${e(addrParts(r.address || "")[0])}</small></div><b class="num">${rub(dealerCash(r).sum)}</b><button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("check")}Сдал</button></li>`).join("")}</ul></div>` : "";
-  return `${tabs}<section class="m-card m-payouts">
-    <div class="m-card-h"><h2>Выплаты ${e(name === MAIN_COURIER ? "Рашаду" : name)}</h2>${rep.active.n ? `<span class="mut">в работе ${rub(rep.active.pay)}</span>` : ""}</div>
-    <div class="m-money3">
-      <div><span>Начислено</span><b class="money" data-count="${Math.round(rep.done.pay)}"><span>${money(rep.done.pay)}</span><small>₽</small></b></div>
-      <div><span>Выплачено</span><b class="money" data-count="${Math.round(rep.paid)}"><span>${money(rep.paid)}</span><small>₽</small></b></div>
-      <div class="hl ${left < 0 ? "neg" : ""}"><span>${left < 0 ? "Переплата" : "Осталось"}</span><b class="money" data-count="${Math.round(Math.abs(left))}"><span>${money(left)}</span><small>₽</small></b></div>
-    </div>
-    <div class="d-split"><div><span class="src oz">Ozon</span><b class="num">${rub(rep.ozon.pay)}</b><small>${plural(rep.ozon.n, "доставка", "доставки", "доставок")}</small></div>
-      <div><span class="src dl">Дилеры</span><b class="num">${rub(rep.dealers.pay)}</b><small>${plural(rep.dealers.n, "доставка", "доставки", "доставок")}</small></div></div>
-    ${cash}
-    ${rep.hasPayments ? `<form class="m-payform" data-pay>
-      <input type="hidden" name="courier" value="${e(name)}">
-      <input name="amount" inputmode="numeric" placeholder="Сумма, ₽" aria-label="Сумма выплаты" required>
-      <input name="date" type="date" value="${today}" aria-label="Дата выплаты">
-      <input name="comment" placeholder="Комментарий, например «наличные»" aria-label="Комментарий">
-      <button class="m-btn pri">${ic("check")}Записать выплату</button></form>
-      <h3 class="m-sub">История выплат</h3>${pays ? `<ul class="m-rows">${pays}</ul>` : '<p class="mut">Выплат пока не записано</p>'}`
-      : '<p class="mut">Чтобы учитывать выплаты, обновите скрипт таблицы.</p>'}
-    ${months ? `<details class="m-months"><summary>${ic("cal", "s")}По месяцам${ic("chev", "s m-chev")}</summary><ul class="m-rows">${months}</ul></details>` : ""}
-  </section>`;
-}
-document.addEventListener("click", ev => {
-  const b = ev.target.closest && ev.target.closest("[data-payc]");
-  if (!b) return;
-  PAY_C = b.dataset.payc;
-  drawReport();
-});
-function drawReport() {
-  const open = !!document.querySelector("#report details[open]");
-  $("report").innerHTML = ADMIN() && SCRIPT_URL ? payoutsHtml() : "";
-  if (open) document.querySelector("#report details")?.setAttribute("open", "");
-  tickCount($("report"));
-  drawCourier();
-}
-
-$("report").addEventListener("submit", async ev => {
-  const f = ev.target.closest("form[data-pay]");
-  if (!f) return;
-  ev.preventDefault();
-  const btn = f.querySelector("button");
-  btn.disabled = true;
-  try {
-    const d = f.elements;
-    const who = d.courier ? d.courier.value : "", main = !who || who === mainCourier();
-    const p = await sheetApi({action: "pay", key: ADMIN(), data: {amount: d.amount.value,
-      date: d.date.value ? d.date.value.split("-").reverse().join(".") : "", comment: d.comment.value.trim(), ...(main ? {} : {courier: who})}});
-    PAYS.push(p);
-    drawReport();
-    drawOwnerDash();
-    toast("Выплата записана ✓");
-  } catch (err) {
-    toast(err.message, true);
-    btn.disabled = false;
-  }
-});
-document.addEventListener("click", async ev => {
-  if (!ev.target.closest("[data-pay-retry]")) return;
-  await loadPays();
-  drawReport();
-  drawOwnerDash();
-});
-$("report").addEventListener("click", async ev => {
-  const b = ev.target.closest("[data-unpay]");
-  if (!b || !confirm("Удалить эту выплату?")) return;
-  try {
-    await sheetApi({action: "unpay", key: ADMIN(), id: b.dataset.unpay});
-    PAYS = PAYS.filter(p => p.id !== b.dataset.unpay);
-    drawReport();
-    drawOwnerDash();
-  } catch (err) { toast(err.message, true); }
-});
+// Раздел «Курьеры» (сейчас · выплаты · архив · команда) — couriers.js
 
 // tel: с добавочным (Ozon даёт 4 цифры, таблица теряла ведущий ноль) — «,» = пауза, затем добавочный
 function telHref(phone, ext) {
@@ -1728,8 +1658,8 @@ function drawDlvState() {
     : "Не подключено — вставьте вашу ссылку доступа";
   $("dlvIc").className = "lic " + (ADMIN() ? "g" : "a");
 }
-// Разделы: «Озон», «Карта», «Курьер», «Расчёт», «Настройки» — нижнее меню на телефоне, боковое на компьютере
-const VIEWS = {orders: "Озон", dealers: "Дилеры", map: "Карта", courier: "Курьер", calc: "Расчёт ₽/м²", settings: "Настройки"};
+// Разделы: «Озон», «Карта», «Курьеры», «Расчёт», «Настройки» — нижнее меню на телефоне, боковое на компьютере
+const VIEWS = {orders: "Озон", dealers: "Дилеры", map: "Карта", courier: "Курьеры", calc: "Расчёт ₽/м²", settings: "Настройки"};
 function setView(v) {
   if (!VIEWS[v]) v = "orders";
   if (DEALER_MODE() && v !== "settings") v = "dealers";
@@ -1825,8 +1755,8 @@ function openEditCbModal(posting, curCb) {
   const order = ORDERS.find(x => x.posting_number === posting);
   const fbs = !!(order && isFbs(order));
   $("modal-cb-hint").textContent = fbs
-    ? "Номер запишется всем FBS-отправлениям этого заказа. Рашаду он не уходит. Если в отправлениях уже разные ЦБ, сначала будет согласование."
-    : "Можно ввести только цифры. Номер сразу обновится в таблице и в приложении Рашада.";
+    ? "Номер запишется всем FBS-отправлениям этого заказа. Курьеру он не уходит. Если в отправлениях уже разные ЦБ, сначала будет согласование."
+    : "Можно ввести только цифры. Номер сразу обновится в таблице и в приложении курьера.";
   const clean = String(curCb || "").replace(/^ЦБ-?/i, "").trim();
   $("modal-cb-val").value = clean;
   $("modal-edit-cb").hidden = false;
@@ -2179,10 +2109,12 @@ $("app").addEventListener("submit", async ev => {
       }
       r = await sheetApi({action: "update", key: ADMIN(), posting: f.dataset.schedule, data: updData});
     } else {
+      const pick = f.querySelector("input[name=courier_id]:checked");
+      if (pick) details.courier_id = pick.value;
       r = await sendToCourier(f.dataset.send, f.elements.cb.value.trim(), details);
     }
     DELIV[r.posting] = r;
-    if (f.dataset.replold && DELIV[f.dataset.replold]) {  // замена: старый заказ — «Отменён» с пометкой, Рашаду уведомление
+    if (f.dataset.replold && DELIV[f.dataset.replold]) {  // замена: старый заказ — «Отменён» с пометкой, курьеру уведомление
       const oldPn = f.dataset.replold, o = DELIV[oldPn], oi = deliveryDetails(o.comment);
       try {
         DELIV[oldPn] = await sheetApi({action: "update", key: ADMIN(), posting: oldPn, data: {status: "Отменён",
@@ -2195,7 +2127,8 @@ $("app").addEventListener("submit", async ev => {
       setTimeout(() => { btn.innerHTML = label; }, 2000);
       drawOrders();
     } else {
-      toast(r.keyWarn ? "Заказ у курьера. " + r.keyWarn : r.pushed ? "Отправлено курьеру ✓" : "Заказ у курьера, но пуш не дошёл: курьер не включил уведомления", !!(r.keyWarn || !r.pushed));
+      const who = manyCouriers() ? rowCourierName(r) : "";
+      toast(r.keyWarn ? "Заказ у курьера. " + r.keyWarn : r.pushed ? `Отправлено ${who ? courierDat(who) : "курьеру"} ✓` : `Заказ у ${who ? courierGen(who) : "курьера"}, но пуш не дошёл: курьер не включил уведомления`, !!(r.keyWarn || !r.pushed));
       closeSheet();
       drawOrders();
     }
@@ -2255,7 +2188,7 @@ $("app").addEventListener("submit", async ev => {
       EDITING = "";
       drawOrders();
       reopen(ef.dataset.editform);
-      toast(Object.keys(patch).length ? (patch.address && !patch.lat ? "Сохранено. Точку на карте не нашли — Рашад откроет адрес в навигаторе" : "Изменения сохранены ✓") : "Ничего не изменилось", !!(patch.address && !patch.lat));
+      toast(Object.keys(patch).length ? (patch.address && !patch.lat ? "Сохранено. Точку на карте не нашли — Курьер откроет адрес в навигаторе" : "Изменения сохранены ✓") : "Ничего не изменилось", !!(patch.address && !patch.lat));
     } catch (err) { btn.disabled = false; btn.innerHTML = label; toast(err.message, true); }
     return;
   }
@@ -2264,8 +2197,8 @@ $("app").addEventListener("submit", async ev => {
     ev.preventDefault();
     const num0 = rf.elements.num.value.trim(), p = ORDERS.find(x => x.posting_number === num0);
     if (!p) { toast("Такого отправления нет в заказах Ozon за 90 дней", true); return; }
-    if (isFbs(p)) { toast("FBS остаётся на складе и Рашаду не отправляется", true); return; }
-    if (DELIV[num0]) { toast("Этот заказ уже у Рашада", true); return; }
+    if (isFbs(p)) { toast("FBS остаётся на складе и курьеру не отправляется", true); return; }
+    if (DELIV[num0]) { toast("Этот заказ уже у курьера", true); return; }
     openSendSheet(num0, {old: rf.dataset.replform});
   }
 });

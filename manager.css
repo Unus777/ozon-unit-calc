@@ -850,3 +850,173 @@ body[data-view="dealers"] #keys{display:none!important}
 .d-co .m-ava,.d-ctabs .m-ava{width:28px;height:28px;font-size:13px;background:linear-gradient(145deg,#6A8BFF,#2F5BEA)}
 .d-co .m-ava::after,.d-ctabs .m-ava::after{display:none}
 .d-warn{background:var(--red-bg);color:var(--red);margin-bottom:12px}.d-warn b{color:var(--red)}
+
+/* ===== Несколько курьеров: цвет курьера --cc, выбор с загрузкой, фильтр, массовое назначение, раздел «Курьеры» ===== */
+.m-ava.cc,.m-ava.cc.on{background:linear-gradient(145deg,color-mix(in srgb,var(--cc) 72%,#fff),var(--cc))}
+.m-ava.cc:not(.on){filter:saturate(.85)}
+.m-cdot,.c-chip i,.c-fchips i,.m-cleg i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cc,#94A3B8);flex:0 0 auto}
+.c-chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:99px;font-size:12px;font-weight:700;
+  background:color-mix(in srgb,var(--cc) 13%,transparent);color:color-mix(in srgb,var(--cc) 78%,var(--fg));white-space:nowrap}
+/* чипы курьеров на карте */
+.m-cchips{display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100% - 56px)}
+.m-cchips .m-rchip{max-width:none;transition:transform .18s var(--ease),box-shadow .18s var(--ease)}
+.m-cchips .m-rchip.sel{box-shadow:var(--sh3),inset 0 0 0 2px var(--cc)}
+.m-cchips .m-rchip:active{transform:scale(.97)}
+.m-cleg{display:inline-flex;gap:6px;flex-wrap:wrap;margin-right:6px}
+.m-cleg button{height:28px;min-height:28px;padding:0 10px;border-radius:99px;gap:6px;font-size:12.5px;font-weight:700;background:var(--card);color:var(--ink2);box-shadow:inset 0 0 0 1px var(--line2)}
+.m-cleg button em{font-style:normal;color:var(--mut);font-size:11.5px}
+.m-cleg button[aria-pressed="true"]{background:var(--fg);color:var(--bg);box-shadow:none}
+.m-cleg button[aria-pressed="true"] em{color:inherit;opacity:.7}
+.mp.cc.mp-ok{background:var(--cc)}
+.mp.cc.mp-wait{border-color:var(--cc);box-shadow:0 0 0 2px #fff,0 2px 4px rgba(10,16,30,.35),0 6px 14px -4px rgba(10,16,30,.45)}
+.m-stop[style*="--cc"] .m-stop-n.cc.ok{background:var(--cc)}
+.m-stop-t small .m-cdot{margin-right:4px;vertical-align:1px}
+.rashad-m.cc .rm-ava{background:var(--cc)}
+.rashad-m.cc:not(.on) .rm-ava{background:color-mix(in srgb,var(--cc) 45%,#8A9BB8)}
+.rashad-m.cc .rm-pulse{background:color-mix(in srgb,var(--cc) 32%,transparent)}
+/* выбор курьера с загрузкой на день */
+.c-pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.c-opt{position:relative;cursor:pointer;display:block}
+.c-opt input{position:absolute;opacity:0;pointer-events:none}
+.c-opt-in{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line2);
+  transition:box-shadow .18s var(--ease),background .18s var(--ease),transform .12s var(--ease)}
+.c-opt-t{display:grid;min-width:0;flex:1}
+.c-opt-t b{font-size:14.5px;font-weight:750}
+.c-opt-t small{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-now{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:99px;background:var(--soft);color:var(--mut);font-size:11px;font-weight:700;vertical-align:1px}
+.c-opt-ok{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;color:#fff;background:var(--cc,var(--acc));transform:scale(0);transition:transform .2s var(--ease)}
+.c-opt-ok .ic{width:13px;height:13px;stroke-width:3}
+.c-opt input:checked+.c-opt-in{background:color-mix(in srgb,var(--cc,var(--acc)) 9%,var(--card));box-shadow:inset 0 0 0 2px var(--cc,var(--acc))}
+.c-opt input:checked+.c-opt-in .c-opt-ok{transform:scale(1)}
+.c-opt input:focus-visible+.c-opt-in{outline:2px solid var(--acc);outline-offset:2px}
+.c-opt input:disabled+.c-opt-in{opacity:.5;cursor:not-allowed}
+.c-opt:active .c-opt-in{transform:scale(.985)}
+.c-opt.none{--cc:#94A3B8}
+.c-assign .m-fl>span,.m-send .m-fl>span{display:block;margin-bottom:8px}
+/* фильтр «чьи заказы» и выбор пачкой */
+.c-bar{display:flex;align-items:center;gap:8px;margin:0 0 14px}
+.c-fchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0}
+.c-fchips::-webkit-scrollbar{display:none}
+.c-fchips button{flex:0 0 auto;height:34px;min-height:34px;padding:0 12px;border-radius:99px;gap:6px;font-size:13.5px;font-weight:650;background:var(--card);color:var(--ink2);box-shadow:var(--sh1),inset 0 0 0 1px var(--line)}
+.c-fchips button em{font-style:normal;font-size:12px;color:var(--mut);font-weight:750}
+.c-fchips button[aria-selected="true"]{background:var(--fg);color:var(--bg);box-shadow:none}
+.c-fchips button[aria-selected="true"] em{color:inherit;opacity:.7}
+.c-selbtn{flex:0 0 auto}
+body.sel-mode .o-card[data-card],body.sel-mode .o-card[data-dcard]{cursor:pointer;position:relative}
+body.sel-mode .o-card:not(.sel-no) .o-card-h{padding-left:34px}
+body.sel-mode .o-card[data-card]::before,body.sel-mode .o-card[data-dcard]::before{content:"";position:absolute;left:16px;top:17px;width:24px;height:24px;border-radius:7px;z-index:1;
+  box-shadow:inset 0 0 0 2px var(--line2);background:var(--card);transition:background .15s var(--ease),box-shadow .15s var(--ease)}
+body.sel-mode .o-card.sel-on::before{background:var(--acc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/15px no-repeat;box-shadow:none}
+body.sel-mode .o-card.sel-on{box-shadow:var(--sh2),inset 0 0 0 2px var(--acc)}
+body.sel-mode .o-card.sel-no{opacity:.45}
+body.sel-mode .o-card.sel-no::before{display:none}
+body.sel-mode .o-card .o-act{pointer-events:none;opacity:.5}
+.c-selbar{position:fixed;z-index:60;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:8px;
+  padding:8px 8px 8px 16px;border-radius:999px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:var(--sh3),inset 0 0 0 1px var(--line2);max-width:calc(100vw - 24px);animation:c-up .28s var(--ease)}
+.c-sel-n{font-size:14px;font-weight:650;white-space:nowrap;margin-right:4px}
+.c-sel-n b{font-variant-numeric:tabular-nums}
+.c-selbar .m-x{width:36px;height:36px;min-height:36px}
+@media(min-width:1180px){.c-selbar{bottom:24px;margin-left:calc(var(--side)/2)}}
+@keyframes c-up{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+/* строка «Курьер» в карточке заказа */
+.c-row{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--cc) 8%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 25%,transparent)}
+.c-row .grow{display:grid}.c-row .grow span{font-size:12px;color:var(--mut)}.c-row .grow b{font-size:15px}
+/* раздел «Курьеры» */
+.c-tabs{display:flex;gap:6px;margin:0 0 16px;padding:4px;border-radius:14px;background:var(--bg2);overflow-x:auto;scrollbar-width:none}
+.c-tabs::-webkit-scrollbar{display:none}
+.c-tabs button{flex:1 0 auto;height:38px;min-height:38px;padding:0 12px;border-radius:11px;gap:6px;font-size:14px;font-weight:650;background:transparent;color:var(--mut);box-shadow:none}
+.c-tabs button[aria-selected="true"]{background:var(--card);color:var(--fg);box-shadow:var(--sh2)}
+.c-grid{display:grid;gap:14px}
+@media(min-width:900px){.c-grid.many{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.c-card{position:relative;overflow:hidden;animation:c-in .36s var(--ease) both;animation-delay:calc(var(--i,0)*60ms)}
+.c-card::before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:var(--cc)}
+.c-card .m-bar i,.m-payouts[style*="--cc"] .m-bar i{background:var(--cc)}
+.c-off,.c-main{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;vertical-align:2px}
+.c-off{background:var(--red-bg);color:var(--red)}.c-main{background:var(--soft);color:var(--mut)}
+.c-extra{display:flex;flex-wrap:wrap;gap:8px 14px;margin:2px 0 12px;font-size:13px;color:var(--ink2)}
+.c-extra>span{display:inline-flex;align-items:center;gap:6px}
+.m-board[style*="--cc"] h2 .m-cdot{margin-right:8px;vertical-align:2px;width:10px;height:10px}
+@keyframes c-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.c-ptabs button .m-ava{width:24px;height:24px;font-size:12px}
+.c-ptabs button .m-ava::after{display:none}
+.c-ptabs button[aria-selected="true"]{box-shadow:inset 0 0 0 2px var(--cc)}
+.c-period{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.c-period>span{font-size:13px;color:var(--mut);font-weight:650}
+.c-period input{flex:1 1 130px;min-width:0}
+.c-period i{color:var(--mut2);font-style:normal}
+.c-calcres{margin:-2px 0 0;font-size:13px}
+/* архив */
+.c-afil{display:grid;gap:10px;margin-bottom:14px}
+.c-afil .o-seg{display:flex;flex:none;overflow-x:auto}
+.c-aseg button{gap:6px}
+.c-asearch{height:42px}
+.c-atot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.c-atot>div{padding:12px;border-radius:14px;background:var(--soft);display:grid;gap:2px}
+.c-atot span{font-size:12px;color:var(--mut);font-weight:650}.c-atot b{font-size:18px;font-weight:800}.c-atot small{font-size:11.5px;color:var(--mut)}
+.c-aday{display:flex;align-items:center;gap:8px;margin:16px 2px 6px;font-size:13px;font-weight:750;color:var(--mut);text-transform:none}
+.c-aday em{font-style:normal;font-size:12px;padding:0 7px;border-radius:99px;background:var(--soft)}
+.c-alist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.c-alist li{animation:c-in .3s var(--ease) both;animation-delay:calc(var(--i,0)*25ms)}
+.c-arow{width:100%;display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--card);
+  box-shadow:inset 0 0 0 1px var(--line);text-align:left;color:var(--fg);height:auto;min-height:56px;font-weight:400}
+.c-arow:hover{box-shadow:inset 0 0 0 1px var(--line2),var(--sh2)}
+.c-atime{font-size:13px;font-weight:750;color:var(--mut);font-variant-numeric:tabular-nums}
+.c-amain{display:grid;min-width:0;gap:4px}
+.c-amain b{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-amain small{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--mut)}
+.c-asum{display:grid;justify-items:end;gap:2px}
+.c-asum b{font-size:14px}
+.c-asum small{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700}
+.c-asum small .ic{width:12px;height:12px}
+.c-asum .ok{color:var(--green)}.c-asum .due{color:var(--amber)}
+/* команда */
+.c-team{display:grid;gap:12px}
+@media(min-width:900px){.c-team{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.c-member{position:relative;overflow:hidden;animation:c-in .36s var(--ease) both;animation-delay:calc(var(--i,0)*60ms)}
+.c-member::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--cc)}
+.c-member.off{opacity:.72}
+.c-mh{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.c-mh .grow{display:grid}.c-mh .grow span{font-size:13px;color:var(--mut)}
+.c-link{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-radius:12px;background:var(--soft);margin-bottom:12px}
+.c-link>span{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.c-colors{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.c-colors button{width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);transition:transform .15s var(--ease)}
+.c-colors button[aria-checked="true"]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--sw);transform:scale(1.05)}
+.c-colors button:hover{transform:scale(1.12)}
+.c-mact{display:flex;gap:8px;flex-wrap:wrap}
+.m-btn.danger{color:var(--red)}
+.c-add{margin-top:14px}
+.c-add h3{display:flex;align-items:center;gap:6px;margin:0 0 10px;font-size:15px}
+.c-addrow{display:flex;gap:8px}.c-addrow input{flex:1;min-width:0}
+.c-newlink{display:flex;align-items:center;gap:12px;margin-bottom:14px;background:color-mix(in srgb,var(--cc) 10%,var(--card));box-shadow:inset 0 0 0 1.5px var(--cc);animation:c-in .36s var(--ease) both}
+.c-newlink .grow{display:grid;gap:2px}.c-newlink .grow span{font-size:13px;color:var(--ink2)}
+.d-ro{background:var(--soft);color:var(--ink2)}
+@media(max-width:560px){
+  .c-pick{grid-template-columns:1fr}
+  .c-atot b{font-size:16px}
+  .c-arow{grid-template-columns:42px minmax(0,1fr) auto;padding:10px}
+  .c-newlink{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){
+  .c-card,.c-member,.c-alist li,.c-newlink,.c-selbar{animation:none!important}
+  .c-opt-in,.c-opt-ok,.c-colors button,.m-cchips .m-rchip{transition:none}
+}
+/* раздел «Курьеры»: вкладки сверху во всю ширину, содержимое под ними */
+body[data-view="courier"] .m-courier{display:block}
+body[data-view="courier"] .m-courier>[hidden]{display:none!important}
+@media(min-width:1024px){body[data-view="courier"] #rashadCard{display:block}}
+body[data-view="courier"] #report{display:grid;gap:14px;max-width:860px}
+body[data-view="courier"] #cArch{max-width:860px}
+@media(min-width:1180px){body[data-view="courier"] #rashadCard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  body[data-view="courier"] #rashadCard .c-grid.many{grid-template-columns:1fr}
+  body[data-view="courier"] #rashadCard>.m-board{grid-column:2}
+  body[data-view="courier"] #rashadCard>.c-grid{grid-row:1 / span 9}}
+.c-tabs{max-width:620px}
+@media(max-width:480px){.c-tabs button{flex:1 1 0;padding:0 6px;font-size:13px;gap:4px}.c-tabs button .ic{display:none}}
+body:has(#sheet:not([hidden])) .c-selbar{opacity:0;pointer-events:none;transform:translate(-50%,24px)}
+.c-selbar{transition:opacity .2s var(--ease),transform .2s var(--ease)}
+.c-opt-t b{display:flex;align-items:center;gap:4px}
+.c-payform .c-period,.c-payform .c-calcres{grid-column:1/-1}
+.c-opt .m-ava::after,.c-row .m-ava::after,.c-newlink .m-ava::after{display:none}
+@media(max-width:480px){.c-period>span{flex:1 1 100%}.c-period>button{flex:1 1 100%}}

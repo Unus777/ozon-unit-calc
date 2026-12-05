@@ -287,7 +287,37 @@ function courierName(r) {
   return c || MAIN_COURIER;
 }
 function isAssigned(r) { const c = String(r && r.courier || "").trim(); return !isDealerRow(r) || (!!c && c !== DL_UNASSIGNED); }
-// Строки одного курьера: основной получает Ozon без курьера/«Рашад» и свои дилерские; остальные — только своё
+
+// ---------- несколько курьеров: у каждой строки ровно один courier_id ----------
+// list — реестр [{id, name, color, active, main}]. Старый скрипт таблицы courier_id не отдаёт — считаем по имени.
+const COURIER_COLORS = ["#3B63F0", "#8B5CF6", "#F97316", "#DB2777", "#0EA5E9", "#65A30D", "#CA8A04", "#0D9488"];
+const fixCourierName = s => String(s || "").replace(/\s+/g, " ").trim().replace(/михааил/gi, "Михаил");
+function cidOfRow(r, list) {
+  list = list || [];
+  const raw = String(r && r.courier_id || "").trim();
+  if (raw && list.some(c => c.id === raw)) return raw;
+  const name = fixCourierName(r && r.courier);
+  if (name === DL_UNASSIGNED) return "";
+  const byName = list.find(c => c.name.toLowerCase() === name.toLowerCase());
+  if (byName) return byName.id;
+  if (raw) return raw;
+  if (isDealerRow(r) && !name) return "";
+  return (list.find(c => c.main) || {id: "rashad"}).id;
+}
+function courierOfRow(r, list) { const id = cidOfRow(r, list); return (list || []).find(c => c.id === id) || null; }
+function rowsOfCid(rows, cid, list) { return (rows || []).filter(r => !isFbsSheetRowSafe(r) && cidOfRow(r, list) === cid); }
+function paysOfCid(pays, cid, list) {
+  if (!Array.isArray(pays)) return pays;
+  const main = ((list || []).find(c => c.main) || {id: "rashad"}).id;
+  return pays.filter(p => {
+    const raw = String(p.courier_id || "").trim();
+    if (raw) return raw === cid;
+    const m = /^\[([^\]]+)\]\s*/.exec(String(p.comment || ""));
+    if (m) { const c = (list || []).find(x => x.name === fixCourierName(m[1])); return c ? c.id === cid : false; }
+    return cid === main;
+  });
+}
+// Строки одного курьера по имени (старый вызов): основной получает Ozon без курьера/«Рашад» и свои дилерские
 function rowsOfCourier(rows, name, main, others) {
   const other = others || [];
   return (rows || []).filter(r => {
@@ -298,7 +328,6 @@ function rowsOfCourier(rows, name, main, others) {
   });
 }
 function isFbsSheetRowSafe(r) { return typeof isFbsSheetRow === "function" ? isFbsSheetRow(r) : /ППЗ/i.test(String(r && r.address || "") + String(r && r.unload || "")); }
-// Выплаты доп. курьерам записываются с префиксом «[Имя] »
 function paysOfCourier(pays, name, main, others) {
   if (!Array.isArray(pays)) return pays;
   return pays.filter(p => {
@@ -308,6 +337,54 @@ function paysOfCourier(pays, name, main, others) {
   });
 }
 function payCommentText(p) { return String(p && p.comment || "").replace(/^\[[^\]]+\]\s*/, ""); }
+const loadKey = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(s || "")); return m ? `${m[3]}.${m[2]}.${m[1]}` : String(s || ""); };
+// Загрузка курьера на дату (дд.мм.гггг или гггг-мм-дд): точки и упаковки
+function courierLoadOn(c, day) {
+  const l = c && c.load, k = loadKey(day);
+  if (!l) return null;
+  const x = k ? (l.dates || {})[k] : l.nodate;
+  return {stops: x ? x.stops : 0, packs: x ? x.packs : 0, active: l.active || 0};
+}
+function packsCount(text) { let n = 0; String(text || "").replace(/(\d+)\s*уп/gi, (_, d) => { n += +d; return ""; }); return n; }
+// Загрузка по датам из строк (когда сервер её не прислал — старый скрипт или менеджер видит все строки)
+function courierLoadFrom(rows, list) {
+  const out = {};
+  (list || []).forEach(c => { out[c.id] = {dates: {}, nodate: {stops: 0, packs: 0}, active: 0}; });
+  (rows || []).forEach(r => {
+    if (!(r.status === "Новый" || r.status === "Согласован") || isFbsSheetRowSafe(r)) return;
+    const o = out[cidOfRow(r, list)];
+    if (!o) return;
+    const x = r.date ? (o.dates[r.date] = o.dates[r.date] || {stops: 0, packs: 0}) : o.nodate;
+    x.stops++; x.packs += packsCount(r.packs); o.active++;
+  });
+  return out;
+}
+// «Архив: кто что отвёз» — доставленные строки с курьером, источником и деньгами курьеру
+function deliveredAt(r) {
+  const m = /(\d\d)\.(\d\d)\.(\d{4})(?:,?\s+(\d\d:\d\d))?/.exec(String(r.delivered_at || "")) || /(\d\d)\.(\d\d)\.(\d{4})/.exec(String(r.date || ""));
+  return m ? {iso: `${m[3]}-${m[2]}-${m[1]}`, time: m[4] || "", dmy: `${m[1]}.${m[2]}.${m[3]}`} : {iso: "", time: "", dmy: ""};
+}
+function archiveRows(rows, list, f) {
+  f = f || {};
+  const q = String(f.q || "").trim().toLowerCase();
+  return (rows || []).filter(r => r.status === "Доставлен" && !isFbsSheetRowSafe(r)).map(r => {
+    const at = deliveredAt(r), c = courierOfRow(r, list), cash = typeof dealerCash === "function" ? dealerCash(r) : null;
+    return {r, posting: r.posting, cb: r.cb || r.posting, iso: at.iso, dmy: at.dmy, time: at.time, cid: c ? c.id : cidOfRow(r, list),
+      courier: c ? c.name : fixCourierName(r.courier) || "—", src: isDealerRow(r) ? "dl" : "oz", address: r.address || "",
+      pay: num(r.pay), cash: cash ? cash.sum : 0, cashDone: cash ? cash.done : false, packs: r.packs || ""};
+  }).filter(x => (!f.cid || x.cid === f.cid) && (!f.src || x.src === f.src) && (!f.from || (x.iso && x.iso >= f.from)) && (!f.to || (x.iso && x.iso <= f.to))
+    && (!q || [x.cb, x.posting, x.address, x.courier, x.packs].join(" ").toLowerCase().includes(q)))
+    .sort((a, b) => (b.iso + b.time).localeCompare(a.iso + a.time) || String(b.posting).localeCompare(String(a.posting)));
+}
+function archiveTotals(items) {
+  return items.reduce((t, x) => { t.n++; t.pay += x.pay; t.cash += x.cash; t[x.src]++; return t; }, {n: 0, pay: 0, cash: 0, oz: 0, dl: 0});
+}
+function archiveCsv(items) {
+  const q = v => /[;"\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const head = ["Дата", "Время", "Курьер", "Источник", "ЦБ", "Отправление", "Адрес", "Упаковки", "Курьеру, ₽", "Наличные, ₽", "Наличные сданы"];
+  return "\ufeff" + [head].concat(items.map(x => [x.dmy, x.time, x.courier, x.src === "dl" ? "Дилер" : "Ozon", x.cb, x.posting, x.address, x.packs,
+    Math.round(x.pay), x.cash ? Math.round(x.cash) : "", x.cash ? (x.cashDone ? "да" : "нет") : ""])).map(r => r.map(q).join(";")).join("\r\n");
+}
 
 // Свой склад отгрузки. Координаты — опубликованная точка квартала Щитниково, вл. 3 (Балашиха).
 const DEPOT = {name: "квартал Щитниково, 3Ж", lat: 55.816013, lon: 37.844068};
@@ -641,6 +718,13 @@ const ICONS = {
   spark: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6",
   wait: "M6 3h12M6 21h12M7 3v3.5a5 5 0 0 0 10 0V3M7 21v-3.5a5 5 0 0 1 10 0V21",
   alert: "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01",
+  team: "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 4.6a3.5 3.5 0 0 1 0 6.8",
+  plus: "M12 5v14M5 12h14",
+  download: "M12 4v11M7 10.5l5 5 5-5M5 20h14",
+  swap: "M7 4L3.5 7.5 7 11M3.5 7.5H16M17 13l3.5 3.5L17 20M20.5 16.5H8",
+  undo: "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+  ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
+  select: "M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4zM8.5 12l2.5 2.5 4.5-5",
 };
 const ic = (name, cls = "") => `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name] || ""}"/></svg>`;
 

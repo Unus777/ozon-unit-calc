@@ -1,8 +1,8 @@
 // Service worker курьера: принимает пуш без содержимого и сам собирает текст из таблицы.
 // Ключ курьера приходит в адресе регистрации: sw.js?k=…
 // Версия меняется вместе с дизайном и config.js — браузер видит новый sw.js и обновляет его (офлайн-кэша здесь нет).
-const SW_VERSION = "v48-ozon-tab";
-importScripts("config.js?v=46", "fbs.js?v=40");
+const SW_VERSION = "v49-multi-courier";
+importScripts("config.js?v=47", "fbs.js?v=40");
 const KEY = new URL(self.location).searchParams.get("k");
 const PAGE = `courier.html?k=${encodeURIComponent(KEY || "")}`;
 
@@ -31,6 +31,10 @@ function courierNote(n, row, night = isNight()) {
     return [`↩️ ВОЗВРАТ${n.cb ? " · " + n.cb : ""}: забрать плитку`, {body: [n.text || RETURN_NOTE, info].filter(Boolean).join("\n"),
       tag: `order-${n.posting}`, renotify: true, requireInteraction: true, vibrate: ALERT_VIBRATE, icon: ICON, badge: BADGE,
       data: {url: `${PAGE}&o=${id}`, posting: n.posting}}];
+  }
+  if (n.type === "taken") {  // заказ передали другому курьеру: тихо сообщаем, что везти его не нужно
+    return [`↪️ Заказ передан другому курьеру${n.cb ? ": " + n.cb : ""}`, {body: [n.text && n.text !== "Заказ передан другому курьеру" ? n.text : "Везти не нужно — он убран из вашего списка", n.address].filter(Boolean).join("\n"),
+      tag: `order-${n.posting || "taken"}`, renotify: true, icon: ICON, badge: BADGE, data: {url: PAGE, posting: n.posting || ""}}];
   }
   if (!alert) {  // напоминание владельца — обычное уведомление
     const info = [n.packs, n.unload && n.unload !== "Нет" ? `разгрузка: ${n.unload}` : "", n.address].filter(Boolean).join(" · ");

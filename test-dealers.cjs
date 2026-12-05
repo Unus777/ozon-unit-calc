@@ -49,22 +49,32 @@ const done = D.DL_build({id: "DL-0002", row: 3, date: new Date(2026, 9, 24), ord
   status: "Рашад доставил", phone: "+79160000002", comment: "Доставка 26.10 ( пн)", packs: ""});
 assert.strictEqual(done.status, "Доставлен"); assert.strictEqual(done.courier, "Рашад"); assert.deepStrictEqual(done.meta.check, []);
 
-// видимость и обрезка цены дилера
-const me1 = {name: "Рашад", main: true}, me2 = {name: "Курьер 2", main: false};
-const rows = [{posting: "DL-0001", courier: "Не назначен"}, {posting: "DL-0002", courier: "Рашад"}, {posting: "DL-0003", courier: "Курьер 2"},
-  {posting: "1-1-1", courier: ""}, {posting: "2-2-2", courier: "Курьер 2"}];
-assert.deepStrictEqual(rows.filter(r => D.DL_visibleFor(r, me1, ["Курьер 2"])).map(r => r.posting), ["DL-0002", "1-1-1"]);
-assert.deepStrictEqual(rows.filter(r => D.DL_visibleFor(r, me2, ["Курьер 2"])).map(r => r.posting), ["DL-0003", "2-2-2"]);
+// обрезка цены дилера для курьера
 const c = D.DL_forCourier({posting: "DL-0002", comment: D.DL_comment(done)});
 assert.ok(!/"price"|"check"/.test(c.comment) && /"cash"/.test(c.comment));
 assert.strictEqual(D.DL_forDealer({pay: "2500", delivery: "2500", lift: "0"}).pay, "");
-assert.deepStrictEqual(D.DL_paysFilter([{comment: "наличные"}, {comment: "[Курьер 2] аванс"}], me2, ["Курьер 2"]).map(p => p.comment), ["[Курьер 2] аванс"]);
-assert.deepStrictEqual(D.DL_paysFilter([{comment: "наличные"}, {comment: "[Курьер 2] аванс"}], me1, ["Курьер 2"]).map(p => p.comment), ["наличные"]);
+
+// несколько курьеров (apps-script/Couriers.gs): реестр, чей заказ, загрузка без FBS, сверка версий
+const M = require("./apps-script/Couriers.gs.cjs-shim.js");
+assert.strictEqual(M.MC_fixName("Михааил"), "Михаил");
+assert.strictEqual(M.MC_gen("Михаил"), "Михаила");
+const reg = M.MC_normalize([{id: "rashad", name: "Рашад", main: true}, {id: "c2", name: "Михаил", key: "k".repeat(30)}], "main-key-xxxxxxxxxxxxxxxxxxxx");
+assert.deepStrictEqual(reg.map(x => x.id), ["rashad", "c2"]);
+assert.ok(!/main-key/.test(M.MC_serialize(reg)), "ключ основного курьера не дублируется в COURIERS");
+assert.strictEqual(M.MC_cidOf({courier: ""}, reg), "rashad");
+assert.strictEqual(M.MC_cidOf({courier: "Михааил"}, reg), "c2");
+assert.strictEqual(M.MC_cidOf({posting: "DL-0001", courier: "Не назначен"}, reg), "");
+assert.strictEqual(M.MC_isFbs({warehouse_id: "1020005035230080"}), true);
+const load = M.MC_load([{posting: "1", status: "Новый", courier_id: "c2", date: "05.12.2026", packs: "8 уп 60×60"},
+  {posting: "2", status: "Новый", courier_id: "c2", date: "05.12.2026", packs: "2 уп", warehouse_id: "1020005035230080"}], reg);
+assert.deepStrictEqual(load.c2.dates["05.12.2026"], {stops: 1, packs: 8});
+assert.ok(/уже у Михаила/.test(M.MC_verError({cb: "ЦБ-1", ver: "3", courier_id: "c2"}, {ver: "2", cid: "rashad"}, reg)));
+assert.strictEqual(M.MC_verError({ver: "2", courier_id: "c2"}, {ver: "2", cid: "c2"}, reg), "");
 
 // config.js: строка «Дилер: {…}» не попадает в пометку курьеру, отчёт делит Ozon/Дилеры и считает наличные
 const ctx = {console, URL, Intl, Date, Math, JSON, Number, String, Array, Object, RegExp, Set, Map, Promise, setTimeout, clearTimeout};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync("config.js", "utf8") + "\n;globalThis.__c = {deliveryDetails, formatCourierNote, isDealerRow, dealerOf, dealerCash, deliveryReport, rowsOfCourier, paysOfCourier, isAssigned, deliveryComment};", ctx);
+vm.runInContext(fs.readFileSync("config.js", "utf8") + "\n;globalThis.__c = {deliveryDetails, formatCourierNote, isDealerRow, dealerOf, dealerCash, deliveryReport, rowsOfCourier, paysOfCourier, isAssigned, deliveryComment, cidOfRow, rowsOfCid, paysOfCid, archiveRows, archiveTotals, archiveCsv, courierLoadFrom, courierLoadOn};", ctx);
 const C = ctx.__c;
 const cm = "Обязательно до обеда\nВремя доставки: до обеда\nДилер: " + JSON.stringify({id: "DL-0001", cash: 12474, cash_done: "", check: ["phone"], price: 3000});
 const det = C.deliveryDetails(cm);
@@ -80,7 +90,29 @@ assert.strictEqual(C.dealerOf(r1).price, 3000);
 assert.strictEqual(C.isAssigned({posting: "DL-0003", courier: "Не назначен"}), false);
 assert.strictEqual(C.isAssigned({posting: "1-1-1", courier: ""}), true);
 assert.deepStrictEqual(Array.from(C.rowsOfCourier([r1, r2, {posting: "2-2-2", courier: "Курьер 2"}], "Рашад", true, ["Курьер 2"])).map(r => r.posting), ["DL-0001", "1-1-1"]);
+// страница: курьер по courier_id, старые строки без ID — по имени, без имени — основной
+const L = [{id: "rashad", name: "Рашад", main: true}, {id: "c2", name: "Михаил"}];
+const r3 = {posting: "2-2-2", status: "Доставлен", courier: "Михааил", pay: "2000", comment: "", delivered_at: "04.12.2026 15:30"};
+const r4 = {posting: "3-3-3", status: "Новый", courier: "Рашад", courier_id: "c2", pay: "900", date: "05.12.2026", packs: "3 уп 60×120", comment: ""};
+assert.strictEqual(C.cidOfRow(r2, L), "rashad"); assert.strictEqual(C.cidOfRow(r3, L), "c2"); assert.strictEqual(C.cidOfRow(r4, L), "c2", "courier_id главнее имени");
+assert.strictEqual(C.cidOfRow({posting: "DL-0009", courier: "Не назначен"}, L), "");
+assert.deepStrictEqual(Array.from(C.rowsOfCid([r1, r2, r3, r4], "c2", L)).map(r => r.posting), ["2-2-2", "3-3-3"]);
+assert.deepStrictEqual(Array.from(C.paysOfCid([{comment: "аванс"}, {comment: "[Михаил] нал"}, {courier_id: "c2", comment: "x"}], "c2", L)).map(p => p.comment), ["[Михаил] нал", "x"]);
+assert.strictEqual(C.paysOfCid([{comment: "аванс"}, {courier_id: "c2"}], "rashad", L).length, 1);
+const ld = C.courierLoadFrom([r4, {posting: "4", status: "Новый", courier: "Михаил", date: "05.12.2026", packs: "2 уп", comment: ""}], L);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(C.courierLoadOn({load: ld.c2}, "2026-12-05"))), {stops: 2, packs: 5, active: 2});
+// архив «кто что отвёз»: фильтры, итоги, CSV
+const arch = C.archiveRows([r1, r2, r3, r4], L, {});
+assert.deepStrictEqual(Array.from(arch).map(x => [x.posting, x.cid, x.src, x.time]), [["2-2-2", "c2", "oz", "15:30"], ["1-1-1", "rashad", "oz", "12:00"], ["DL-0001", "rashad", "dl", "10:00"]]);
+assert.strictEqual(C.archiveRows([r1, r2, r3], L, {cid: "rashad", src: "dl"}).length, 1);
+assert.strictEqual(C.archiveRows([r1, r2, r3], L, {from: "2026-12-04", to: "2026-12-04"}).length, 1);
+assert.strictEqual(C.archiveRows([r1, r2, r3], L, {q: "dl-0001"}).length, 1);
+const tot = C.archiveTotals(arch);
+assert.deepStrictEqual(JSON.parse(JSON.stringify(tot)), {n: 3, pay: 6000, cash: 12474, oz: 2, dl: 1});
+const csv = C.archiveCsv(arch);
+assert.ok(csv.startsWith("\ufeffДата;Время;Курьер;Источник"));
+assert.ok(/04\.12\.2026;15:30;Михаил;Ozon/.test(csv));
 
 // страница: ID таблицы дилеров в публичном коде не светится; FBS-склад по-прежнему вне курьера
-for (const f of ["index.html", "courier.html", "dealers.js", "config.js", "apps-script/Dealers.gs"]) assert.ok(!/(^|[^A-Za-z0-9_-])1[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/.test(fs.readFileSync(f, "utf8")), f);
+for (const f of ["index.html", "courier.html", "dealers.js", "couriers.js", "config.js", "apps-script/Dealers.gs", "apps-script/Couriers.gs"]) assert.ok(!/(^|[^A-Za-z0-9_-])1[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/.test(fs.readFileSync(f, "utf8")), f);
 console.log("test-dealers: ok");

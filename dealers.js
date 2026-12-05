@@ -13,20 +13,28 @@ function applyDealerAccess(hash) {
   store.set("dlv_dealer", m[1]);
   return true;
 }
-const courierList = () => (Array.isArray(COURIERS) && COURIERS.length ? COURIERS : [{id: "main", name: MAIN_COURIER, main: true}]);
+const courierList = () => (Array.isArray(COURIERS) && COURIERS.length ? COURIERS : [{id: "rashad", name: MAIN_COURIER, main: true, color: COURIER_COLORS[0], active: true}]);
 const otherCouriers = () => courierList().filter(c => !c.main).map(c => c.name);
 const mainCourier = () => (courierList().find(c => c.main) || {name: MAIN_COURIER}).name;
-// Строка основного курьера (Рашада): Ozon без курьера/его имя и его дилерские
-const isMainRow = r => rowsOfCourier([r], mainCourier(), true, otherCouriers()).length > 0;
+// Строка основного курьера: Ozon без курьера/его имя и его дилерские
+const isMainRow = r => !!r && cidOfRow(r, courierList()) === (courierList().find(c => c.main) || courierList()[0]).id && isAssigned(r);
 const dlActive = r => r.status === "Новый" || r.status === "Согласован";
 const dlDay = off => { const d = new Date(); d.setDate(d.getDate() + off); return d.toLocaleDateString("ru-RU", {day: "2-digit", month: "2-digit", year: "numeric"}); };
 const dlIso = d => { const m = /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(d || ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; };
 const dlFromIso = d => d ? d.split("-").reverse().join(".") : "";
 const isOldScript = err => /Неизвестное действие|Нет доступа/.test(String(err && err.message || err || ""));
 
+// Реестр со старого скрипта: без id/цвета — достраиваем, чтобы фронт работал одинаково
+function norm(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  return list.map((c, i) => Object.assign({}, c, {id: c.id && c.id !== "main" ? c.id : c.main ? "rashad" : "c" + (i + 1), name: fixCourierName(c.name),
+    color: c.color || COURIER_COLORS[i % COURIER_COLORS.length], active: c.active !== false}));
+}
 async function loadCouriers() {
   if (COURIERS) return COURIERS;
-  try { COURIERS = await sheetApi({action: "couriers", key: DKEY()}); DL_OLD = false; }
+  // владелец получает реестр со ссылками (couriers_admin), дилер — только имена и загрузку
+  if (ADMIN()) try { COURIERS = norm(await sheetApi({action: "couriers_admin", key: ADMIN()})); CADMIN = true; DL_OLD = false; } catch { CADMIN = false; }
+  if (!COURIERS) try { COURIERS = norm(await sheetApi({action: "couriers", key: DKEY()})); DL_OLD = false; }
   catch (err) { COURIERS = null; if (/Неизвестное действие/.test(err.message || "")) DL_OLD = true; }
   if (!DL_OLD && !DL_TABLE) sheetApi({action: "dealer_meta", key: DKEY()}).then(m => {
     DL_LAST = m && m.last || null;
@@ -74,10 +82,10 @@ function dealerBadge() {
 
 function dlState(r) {
   if (r.status === "Отменён") return {k: "cancel", label: "Отменён", cls: "red", ic: "x"};
-  if (r.status === "Доставлен") return {k: "done", label: isAssigned(r) && r.courier !== DL_UNASSIGNED ? `Доставил ${r.courier}` : "Доставлен", cls: "green", ic: "check"};
+  if (r.status === "Доставлен") return {k: "done", label: isAssigned(r) && r.courier !== DL_UNASSIGNED ? `Доставил ${rowCourierName(r)}` : "Доставлен", cls: "green", ic: "check"};
   if (!isAssigned(r)) return {k: "new", label: "Без курьера", cls: "amber", ic: "user"};
-  if (r.status === "Согласован" || agreementOf(r)) return {k: "agreed", label: `${r.courier} · согласовано`, cls: "indigo", ic: "calcheck"};
-  return {k: "sent", label: `У курьера · ${r.courier}`, cls: "blue", ic: "truck"};
+  if (r.status === "Согласован" || agreementOf(r)) return {k: "agreed", label: `${rowCourierName(r)} · согласовано`, cls: "indigo", ic: "calcheck"};
+  return {k: "sent", label: `У курьера · ${rowCourierName(r)}`, cls: "blue", ic: "truck"};
 }
 const DL_FILTERS = [
   ["work", "В работе", r => dlActive(r)],
@@ -117,7 +125,7 @@ function dlCard(r, n) {
   const act = dlActive(r) && !isAssigned(r) ? `<button type="button" class="m-btn pri sm" data-dsend="${e(r.posting)}">${ic("send")}Отправить курьеру</button>`
     : cash && r.status === "Доставлен" && !cash.done ? `<button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("cash")}Наличные сданы</button>` : "";
   return `<article class="o-card d-card st-${st.k}${flags || (noPrice && dlActive(r)) ? " d-attn" : ""}" data-dcard="${e(r.posting)}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
-  <header class="o-card-h"><span class="o-cb">${e(r.cb || r.posting)}</span><span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span>
+  <header class="o-card-h"><span class="o-cb">${e(r.cb || r.posting)}</span><span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span>${isAssigned(r) ? cChip(r) : ""}
   <span class="o-when ${!r.date && dlActive(r) ? "warn" : ""}">${ic("clock", "s")}${e(dlWhen(r))}</span></header>
   <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
   <div class="o-meta"><span>${ic("box", "s")}${e(r.packs || "кол-во не указано")}</span>${r.phone ? `<span>${ic("phone", "s")}${e(dlPhone(r.phone))}</span>` : `<span class="d-miss">${ic("phone", "s")}нет телефона</span>`}${d.want && !isAssigned(r) ? `<span>${ic("user", "s")}дилер указал: ${e(d.want)}</span>` : ""}</div>
@@ -155,16 +163,18 @@ function drawDealers(anim) {
   const q = DL_FIND.trim().toLowerCase().replace(/\s+/g, " ");
   const f = (DL_FILTERS.find(x => x[0] === DL_FILTER) || DL_FILTERS[0])[2];
   let list = q ? DROWS.filter(r => [r.cb, r.posting, r.address, r.phone, r.courier, deliveryDetails(r.comment).note].join(" ").toLowerCase().includes(q)) : DROWS.filter(f);
-  list = dlSort(list, DL_FILTER === "history" && !q);
+  list = dlSort(list.filter(cfPassRow), DL_FILTER === "history" && !q);
   if (!DROWS.length) {
     box.innerHTML = `<div class="m-empty"><div class="m-empty-ic">${ic("store")}</div><b>Заказов дилеров пока нет</b><p>${DL_OLD ? "Скрипт таблицы ещё не обновлён — после установки Dealers.gs заказы подтянутся сами (каждые 5 минут)." : "Новые строки из таблицы дилеров появляются здесь в течение 5 минут."}</p>${DL_TABLE ? `<a class="m-btn ghost" href="${e(DL_TABLE)}" target="_blank" rel="noopener">${ic("link")}Открыть таблицу дилеров</a>` : ""}</div>`;
     return;
   }
   const empty = `<div class="m-empty"><div class="m-empty-ic">${ic("checkc")}</div><b>${q ? "Ничего не нашли" : "Здесь пусто"}</b><p>${q ? "Проверьте ЦБ, адрес или телефон." : "Других заказов в этом фильтре нет."}</p></div>`;
   const warn = DL_LAST && DL_LAST.error === "edit" ? `<div class="m-banner d-warn" role="alert">${ic("alert")}<span><b>Скрипт не может писать в таблицу дилеров.</b> Импорт и отметки «доставил» встанут, пока владелец таблицы не даст аккаунту скрипта доступ «Редактор».</span></div>` : "";
-  box.innerHTML = warn + (list.length ? `<div class="o-cards${anim && !REDUCED() ? " d-anim" : ""}">${list.map(dlCard).join("")}</div>` : empty);
+  const ro = DL_LAST && DL_LAST.ro && !warn ? `<div class="m-banner d-ro" role="status">${ic("key")}<span><b>Таблица дилеров — только чтение.</b> Заказы подтягиваются, курьеров можно назначать. «Доставит/доставил» впишем в таблицу, когда у аккаунта скрипта появятся права редактора.</span></div>` : "";
+  box.innerHTML = warn + ro + courierBar("dl") + (list.length ? `<div class="o-cards${anim && !REDUCED() ? " d-anim" : ""}">${list.map(dlCard).join("")}</div>` : empty);
   const st = $("dSync");
   if (st) st.textContent = `${plural(DROWS.length, "заказ", "заказа", "заказов")} · обновлено ${new Date().toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"})}`;
+  selPaint();
 }
 
 function openDealer(posting) {
@@ -172,8 +182,8 @@ function openDealer(posting) {
   if (!r) return;
   const d = dealerOf(r), st = dlState(r), cash = dealerCash(r), info = deliveryDetails(r.comment), [area, rest] = addrParts(r.address || "Адрес не указан");
   const tel = telHref(r.phone, r.ext);
-  const list = courierList();
-  const cur = isAssigned(r) ? r.courier : (list.some(c => c.name === d.want) ? d.want : list[0].name);
+  const want = courierList().find(c => c.name === fixCourierName(d.want) && c.active !== false);
+  const curId = isAssigned(r) ? cidOf(r) : "", sel = curId && (cById(curId) || {}).active !== false ? curId : want ? want.id : defaultCid();
   const live = dlActive(r);
   const qa = [
     tel ? `<a class="m-qa" href="${e(tel)}">${ic("phone")}<span>Клиенту</span></a>` : "",
@@ -190,7 +200,7 @@ function openDealer(posting) {
   const note = info.note ? `<div class="d-note">${e(info.note).replace(/\n/g, "<br>")}</div>` : "";
   const flags = live ? dlFlags(r, d) : "";
   const form = live ? `<form class="d-form" data-dform="${e(r.posting)}">
-  <div class="d-f"><span>Курьер</span><div class="d-cour" role="radiogroup">${list.map(c => `<label class="d-co"><input type="radio" name="courier" value="${e(c.name)}"${c.name === cur ? " checked" : ""}><span><i class="m-ava sm">${e(c.name.slice(0, 1))}</i>${e(c.name)}</span></label>`).join("")}</div></div>
+  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}</span>${courierPicker(sel, r.date, {cur: curId})}</div>
   <div class="d-row2">${ADMIN() ? `<label class="d-f"><span>Цена курьеру, ₽</span><input name="delivery" inputmode="numeric" autocomplete="off" value="${num(r.delivery) || ""}" placeholder="${d.price ? Math.round(d.price) : "2500"}"></label>` : ""}
   <label class="d-f"><span>Дата доставки</span><input type="date" name="date" value="${dlIso(r.date)}"></label></div>
   <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Закрыть</button><button class="f1 m-go">${ic("send")}${isAssigned(r) ? "Сохранить" : "Отправить курьеру"}</button></div>
@@ -218,8 +228,9 @@ ${more ? `<div class="d-more">${more}</div>` : ""}`;
 
 async function dlSubmit(f) {
   const posting = f.dataset.dform, r = DROWS.find(x => x.posting === posting) || DELIV[posting];
-  const courier = (f.querySelector("input[name=courier]:checked") || {}).value;
-  if (!courier) { toast("Выберите курьера", true); return; }
+  const cid = (f.querySelector("input[name=courier_id]:checked") || {}).value, cc = cById(cid);
+  if (!cc) { toast("Выберите курьера", true); return; }
+  const courier = cc.name;
   const date = dlFromIso(f.elements.date.value);
   const delivery = f.elements.delivery ? String(f.elements.delivery.value || "").replace(/\D/g, "") : undefined;
   if (ADMIN() && !isAssigned(r) && !delivery) { toast("Укажите цену курьеру", true); f.elements.delivery.focus(); return; }
@@ -227,10 +238,11 @@ async function dlSubmit(f) {
   btn.disabled = true; btn.textContent = "Сохраняю…";
   try {
     let row;
-    if (!isAssigned(r) || courier !== r.courier) {
-      const out = await sheetApi({action: "dealer_send", key: DKEY(), posting, data: {courier, date, ...(delivery !== undefined ? {delivery} : {})}});
+    if (!isAssigned(r) || cid !== cidOf(r)) {
+      const ex = r.ver != null && r.ver !== "" ? {ver: r.ver, expect_cid: r.courier_id || ""} : {};
+      const out = await sheetApi({action: "dealer_send", key: DKEY(), posting, data: {courier_id: cid, courier, date, ...ex, ...(delivery !== undefined ? {delivery} : {})}});
       row = out.row || out;
-      toast(out.pushed ? `Отправлено: ${courier} получил уведомление ✓` : `Передано ${courier} ✓`);
+      toast(out.pushed ? `Отправлено: ${courier} получил уведомление ✓` : `Передано ${courierDat(courier)} ✓`);
     } else {
       const data = {date};
       if (delivery !== undefined) data.delivery = delivery;
@@ -255,8 +267,8 @@ function dlPut(row) {
 }
 async function dlStatus(posting, status, btn) {
   const r = DROWS.find(x => x.posting === posting) || DELIV[posting];
-  const ask = {"Доставлен": `Отметить ${r.cb} доставленным? В таблицу дилеров запишется «${r.courier} доставил».`,
-    "Согласован": `Вернуть ${r.cb} в работу? В таблице дилеров снова будет «${r.courier} доставит».`,
+  const ask = {"Доставлен": `Отметить ${r.cb} доставленным? В таблицу дилеров запишется «${rowCourierName(r)} доставил».`,
+    "Согласован": `Вернуть ${r.cb} в работу? В таблице дилеров снова будет «${rowCourierName(r)} доставит».`,
     "Отменён": `Отменить ${r.cb}? Курьер перестанет его видеть в работе.`}[status];
   if (status === "Доставлен" && !isAssigned(r)) { toast("Сначала выберите курьера", true); return; }
   if (!confirm(ask)) return;

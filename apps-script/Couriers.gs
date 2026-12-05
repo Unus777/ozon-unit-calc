@@ -1,0 +1,655 @@
+/**
+ * Couriers.gs — несколько курьеров: реестр, распределение заказов без конфликтов,
+ * пуши / напоминания / геопозиция / выплаты по courier_id.
+ *
+ * Отдельный файл проекта Apps Script таблицы «Заказы озон». Секретов в файле нет.
+ * Реестр — свойство скрипта COURIERS (JSON-массив):
+ *   [{"id":"rashad","name":"Рашад","main":true,"color":"#3B63F0","active":true},
+ *    {"id":"c2","name":"Михаил","key":"<ключ ≥24 символов>","color":"#8B5CF6","active":true}]
+ * У основного курьера (Рашад) ключ по умолчанию — CONFIG.COURIER_KEY из Код.gs: его ссылка не меняется.
+ * Если владелец перевыпустит ключ Рашада в приложении, новый ключ запишется в реестр, старый перестанет работать.
+ *
+ * Лист «Доставки»: справа от «Долгота» два служебных столбца — «ID курьера» и «Версия» (создаются сами).
+ * Строки без «ID курьера» считаются заказами Рашада (кроме дилерских «Не назначен»).
+ *
+ * В route() Код.gs (после строки Дилеров):
+ *   const mcOut = typeof courierRoute === "function" ? courierRoute(req) : undefined;  // несколько курьеров — Couriers.gs
+ *   if (mcOut !== undefined) return mcOut;
+ *
+ * Разовые функции в редакторе: couriersSetup() — столбцы и миграция (строки и выплаты без ID → Рашад),
+ * couriersTest() — сухой прогон (ничего не пишет).
+ */
+
+var MC_MAIN_ID = "rashad";
+var MC_COLORS = ["#3B63F0", "#8B5CF6", "#F97316", "#DB2777", "#0EA5E9", "#65A30D", "#CA8A04", "#0D9488"];
+var MC_FBS_WH = "1020005035230080";
+var MC_CID_HEAD = "ID курьера";
+var MC_VER_HEAD = "Версия";
+var MC_PAY_EXT = [["courier_id", "ID курьера"], ["from", "Период с"], ["to", "Период по"]];
+var MC_UNASSIGNED = "Не назначен";
+var MC_GEO_KEEP = 50;
+
+/* ================= Чистые функции (проверяются в Node) ================= */
+
+function MC_fixName(s) {
+  var t = String(s || "").replace(/\s+/g, " ").trim().replace(/михааил/gi, "Михаил").slice(0, 30);
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+}
+function MC_cleanId(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 20); }
+function MC_isColor(s) { return /^#[0-9a-f]{6}$/i.test(String(s || "")); }
+
+/** Реестр из свойства COURIERS (новый или старый формат) + основной курьер с ключом из CONFIG */
+function MC_normalize(raw, mainKey, mainName) {
+  var list = Array.isArray(raw) ? raw.filter(function (c) { return c && typeof c === "object"; }) : [];
+  var hasMain = list.some(function (c) { return c.main === true || MC_cleanId(c.id) === MC_MAIN_ID; });
+  if (!hasMain) list = [{id: MC_MAIN_ID, name: mainName || "Рашад", main: true}].concat(list);
+  var out = [], ids = {}, names = {}, mainSeen = false;
+  list.forEach(function (c, i) {
+    var main = !mainSeen && (c.main === true || MC_cleanId(c.id) === MC_MAIN_ID);
+    var id = MC_cleanId(c.id) || (main ? MC_MAIN_ID : "c" + (i + 1));
+    if (ids[id]) return;
+    var name = MC_fixName(c.name) || (main ? MC_fixName(mainName) || "Рашад" : "Курьер " + (out.length + 1));
+    if (names[name.toLowerCase()]) return;
+    var key = String(c.key || "");
+    var ownKey = key.length >= 24;
+    if (main && !ownKey) key = String(mainKey || "");
+    if (!main && !ownKey) return;  // курьер без ключа не сможет войти — пропускаем
+    ids[id] = 1; names[name.toLowerCase()] = 1;
+    if (main) mainSeen = true;
+    out.push({id: id, name: name, key: key, ownKey: main ? ownKey : true,
+      color: MC_isColor(c.color) ? c.color : MC_COLORS[out.length % MC_COLORS.length],
+      active: c.active !== false, main: main});
+  });
+  return out;
+}
+/** Для свойства: у основного курьера без перевыпуска ключ не храним (он в CONFIG) */
+function MC_serialize(reg) {
+  return JSON.stringify(reg.map(function (c) {
+    var o = {id: c.id, name: c.name, color: c.color, active: c.active !== false};
+    if (c.main) o.main = true;
+    if (!c.main || c.ownKey) o.key = c.key;
+    return o;
+  }));
+}
+function MC_byId(reg, id) { return (reg || []).filter(function (c) { return c.id === id; })[0] || null; }
+function MC_byName(reg, name) {
+  var n = MC_fixName(name).toLowerCase();
+  return n ? (reg || []).filter(function (c) { return c.name.toLowerCase() === n; })[0] || null : null;
+}
+function MC_main(reg) { return (reg || []).filter(function (c) { return c.main; })[0] || null; }
+
+/** «у Михаила», «у Рашада» */
+function MC_gen(name) {
+  var n = String(name || "");
+  if (/[бвгджзклмнпрстфхцчшщ]$/i.test(n)) return n + "а";
+  if (/[йь]$/i.test(n)) return n.slice(0, -1) + "я";
+  if (/[гкхжшщч]а$/i.test(n)) return n.slice(0, -1) + "и";
+  if (/а$/i.test(n)) return n.slice(0, -1) + "ы";
+  if (/я$/i.test(n)) return n.slice(0, -1) + "и";
+  return n;
+}
+
+/** Чей заказ: «ID курьера» → имя в «Курьер» → Рашад; дилерские «Не назначен» — ничьи */
+function MC_cidOf(row, reg) {
+  var raw = MC_cleanId(row && row.courier_id);
+  if (raw && MC_byId(reg, raw)) return raw;
+  var name = MC_fixName(row && row.courier);
+  if (name === MC_UNASSIGNED) return "";
+  var c = MC_byName(reg, name);
+  if (c) return c.id;
+  if (raw) return raw;  // курьера удалили из реестра — заказ остаётся за его ID (в архиве)
+  var m = MC_main(reg);
+  return m ? m.id : "";
+}
+
+/** Склад FBS 1020005035230080 и «ППЗ» — никогда не курьеру */
+function MC_isFbs(r) {
+  if (!r) return false;
+  if (/ППЗ/i.test(String(r.address || "")) || /ППЗ/i.test(String(r.unload || ""))) return true;
+  var blob = [r.comment, r.address, r.unload, r.posting, r.warehouse, r.warehouse_id].join(" ");
+  return blob.indexOf(MC_FBS_WH) >= 0 || /FBS Алмалы/i.test(blob);
+}
+
+function MC_packsOf(text) {
+  var s = String(text || ""), re = /(\d+)\s*уп/gi, m, n = 0;
+  while ((m = re.exec(s))) n += Number(m[1]) || 0;
+  return n;
+}
+var MC_isActive = function (r) { return r && (r.status === "Новый" || r.status === "Согласован"); };
+
+/** Загрузка курьеров по датам: {cid: {dates: {"дд.мм.гггг": {stops, packs}}, nodate: {...}, active}} */
+function MC_load(rows, reg) {
+  var out = {};
+  (reg || []).forEach(function (c) { out[c.id] = {dates: {}, nodate: {stops: 0, packs: 0}, active: 0}; });
+  (rows || []).forEach(function (r) {
+    if (!MC_isActive(r) || MC_isFbs(r)) return;
+    var cid = r.courier_id;
+    if (!cid || !out[cid]) return;
+    var slot = r.date ? (out[cid].dates[r.date] = out[cid].dates[r.date] || {stops: 0, packs: 0}) : out[cid].nodate;
+    slot.stops++; slot.packs += MC_packsOf(r.packs);
+    out[cid].active++;
+  });
+  return out;
+}
+
+/** Проверка версии строки при назначении: "" — можно; иначе понятная ошибка */
+function MC_verError(cur, exp, reg) {
+  if (!exp || exp.ver == null) return "";  // "" — строка ещё без версии (= 0)
+  if ((Number(cur.ver) || 0) === (Number(exp.ver) || 0)) return "";
+  if (exp.cid !== undefined && String(exp.cid || "") !== String(cur.courier_id || "")) {
+    var c = MC_byId(reg, cur.courier_id);
+    return c ? "Заказ " + (cur.cb || cur.posting) + " уже у " + MC_gen(c.name) + " — обновите список"
+      : "Заказ " + (cur.cb || cur.posting) + " уже сняли с курьера — обновите список";
+  }
+  return "Заказ " + (cur.cb || cur.posting) + " уже изменили — обновите список";
+}
+
+/** Выплата → чья: столбец «ID курьера», старый префикс «[Имя] », иначе Рашад */
+function MC_payCid(p, reg) {
+  var raw = MC_cleanId(p && p.courier_id);
+  if (raw) return raw;
+  var m = /^\[([^\]]+)\]\s*/.exec(String(p && p.comment || ""));
+  if (m) { var c = MC_byName(reg, m[1]); if (c) return c.id; }
+  var main = MC_main(reg);
+  return main ? main.id : "";
+}
+function MC_payClean(p, reg) {
+  var o = {};
+  for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+  o.courier_id = MC_payCid(p, reg);
+  o.comment = String(p.comment || "").replace(/^\[[^\]]+\]\s*/, "");
+  return o;
+}
+
+function MC_public(c, withKey) {
+  var o = {id: c.id, name: c.name, color: c.color, active: c.active !== false, main: !!c.main};
+  if (withKey) o.key = c.key;
+  return o;
+}
+
+/* ================= Apps Script ================= */
+
+function MC_props_() { return PropertiesService.getScriptProperties(); }
+function MC_lock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+var MC_REG_CACHE = null;
+function MC_registry_() {
+  if (MC_REG_CACHE) return MC_REG_CACHE;
+  var p = MC_props_(), raw = [];
+  try { raw = JSON.parse(p.getProperty("COURIERS") || "[]"); } catch (e) { console.error("COURIERS: не JSON"); }
+  MC_REG_CACHE = MC_normalize(raw, CONFIG.COURIER_KEY, p.getProperty("COURIER_MAIN_NAME") || "Рашад");
+  return MC_REG_CACHE;
+}
+function MC_saveRegistry_(reg) {
+  MC_props_().setProperty("COURIERS", MC_serialize(reg));
+  MC_REG_CACHE = null;
+}
+function MC_subsProp_(c) { return c.main ? "SUBS" : "SUBS_" + c.id; }
+function MC_noticeProp_(c) { return c.main ? "NOTICE" : "NOTICE_" + c.id; }
+
+/** admin | courier; null — не наш ключ (Дилеры / route() ответят сами) */
+function MC_whoami_(key) {
+  if (!key) return null;
+  try { if (role(key) === "admin") return {role: "admin"}; } catch (e) { /* не админ */ }
+  var reg = MC_registry_();
+  var c = reg.filter(function (x) { return x.key && x.key === key; })[0];
+  if (c) {
+    if (c.active === false) throw new Error("Доступ курьера отключён — обратитесь к владельцу");
+    return {role: "courier", c: c};
+  }
+  var m = MC_main(reg);
+  if (m && m.ownKey && key === CONFIG.COURIER_KEY) throw new Error("Ссылка устарела — попросите у владельца новую");
+  return null;
+}
+
+/* ---------- лист «Доставки»: служебные столбцы ---------- */
+function MC_ext_(sh, create) {
+  var width = Math.max(sh.getLastColumn(), KEYS.length);
+  var head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+  var cid = head.indexOf(MC_CID_HEAD) + 1, ver = head.indexOf(MC_VER_HEAD) + 1;
+  if ((!cid || !ver) && create) {
+    var right = Math.max(width, KEYS.length);
+    while (right > KEYS.length && !head[right - 1]) right--;
+    if (!cid) { cid = ++right; sh.getRange(1, cid).setValue(MC_CID_HEAD).setFontWeight("bold"); }
+    if (!ver) { ver = ++right; sh.getRange(1, ver).setValue(MC_VER_HEAD).setFontWeight("bold"); }
+    sh.getRange(1, cid, sh.getMaxRows(), 1).setNumberFormat("@");
+    sh.getRange(1, ver, sh.getMaxRows(), 1).setNumberFormat("@");
+  }
+  return {cid: cid, ver: ver};
+}
+/** Все строки с courier_id (вычисленным) и версией; _n — номер строки листа */
+function MC_read_() {
+  var sh = sheet(), ext = MC_ext_(sh, false), reg = MC_registry_();
+  var width = Math.max(KEYS.length, ext.cid, ext.ver), last = sh.getLastRow();
+  var rows = [];
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, width).getDisplayValues().forEach(function (v, i) {
+      var r = {};
+      KEYS.forEach(function (k, j) { r[k] = v[j] || ""; });
+      if (!r.posting) return;
+      var raw = ext.cid ? String(v[ext.cid - 1] || "").trim() : "";
+      r.ver = ext.ver ? String(v[ext.ver - 1] || "") : "";
+      r.courier_id = MC_cidOf({courier_id: raw, courier: r.courier}, reg);
+      Object.defineProperty(r, "_n", {value: i + 2, enumerable: false});
+      Object.defineProperty(r, "_raw", {value: raw, enumerable: false});
+      rows.push(r);
+    });
+  }
+  return {sh: sh, ext: ext, reg: reg, rows: rows};
+}
+function MC_find_(posting) {
+  var all = MC_read_();
+  var p = String(posting || "").trim();
+  var row = all.rows.filter(function (r) { return String(r.posting).trim() === p; })[0] || null;
+  return {all: all, row: row};
+}
+function MC_put_(sh, n, row) {
+  var ext = MC_ext_(sh, true);
+  row.pay = String((Number(row.delivery) || 0) + (Number(row.lift) || 0));
+  sh.getRange(n, 1, 1, KEYS.length).setValues([KEYS.map(function (k) { return cell(k, row[k]); })]);
+  if (ext.ver === ext.cid + 1) sh.getRange(n, ext.cid, 1, 2).setValues([[row.courier_id || "", String(row.ver || "")]]);
+  else { sh.getRange(n, ext.cid).setValue(row.courier_id || ""); sh.getRange(n, ext.ver).setValue(String(row.ver || "")); }
+}
+function MC_strip_(r) {
+  var o = {};
+  for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k)) o[k] = r[k];
+  return o;
+}
+
+/* ---------- пуши курьеру ---------- */
+function MC_pushTo_(c, notice) {
+  if (!c || c.active === false) return 0;
+  setNotice(notice, MC_noticeProp_(c));
+  return push({}, MC_subsProp_(c));
+}
+function MC_noticeOf_(r, type, text) {
+  var n = {type: type, posting: r.posting, cb: r.cb, packs: r.packs, address: r.address, unload: r.unload};
+  if (text) n.text = text;
+  return n;
+}
+/** Несколько заказов одному курьеру — один пуш, остальные в «more» */
+function MC_pushMany_(c, rows, type, text) {
+  if (!rows.length) return 0;
+  var first = MC_noticeOf_(rows[0], type, text);
+  if (rows.length > 1) first.more = rows.slice(1).map(function (r) { return MC_noticeOf_(r, type, text); });
+  return MC_pushTo_(c, first);
+}
+
+/** Владельцу — что сделал курьер (с его именем) */
+function MC_notifyOwner_(cur, next, name) {
+  var base = {role: "owner", posting: next.posting, cb: next.cb, packs: next.packs, address: next.address}, n = null;
+  if (next.status === "Доставлен" && cur.status !== "Доставлен")
+    n = Object.assign(base, {type: "delivered", title: "✅ " + name + " доставил " + next.cb, text: next.packs + " · курьеру " + Math.round(Number(next.pay) || 0) + " ₽"});
+  else if (next.status === "Согласован" && cur.status !== "Согласован")
+    n = Object.assign(base, {type: "agreed", title: "🤝 " + name + ": " + next.cb + " согласовано" + (next.date ? " на " + next.date : ""), text: next.address});
+  else if (next.date !== cur.date)
+    n = Object.assign(base, {type: "date", title: "🗓 " + name + ": " + next.cb + " — " + (next.date || "без даты"), text: next.address});
+  else if (next.courier_comment !== cur.courier_comment && next.courier_comment)
+    n = Object.assign(base, {type: "comment", title: "💬 " + name + ": " + next.cb, text: next.courier_comment});
+  if (!n) return;
+  setNotice(n, "OWNER_NOTICE");
+  var codes = [];
+  push({}, "OWNER_SUBS", codes);
+  MC_props_().setProperty("OWNER_PUSH_LOG", JSON.stringify({ts: now(), title: n.title, codes: codes}));
+}
+
+/* ---------- маршрутизация ---------- */
+/** Хук из route(): ответ — или undefined, чтобы route() продолжил как раньше */
+function courierRoute(req) {
+  var me = MC_whoami_(req.key);
+  if (!me) return undefined;
+  var a = req.action;
+
+  if (me.role === "admin") {
+    if (a === "list") return MC_read_().rows.map(MC_strip_);
+    if (a === "couriers") return MC_couriers_(false);
+    if (a === "couriers_admin") return MC_couriers_(true);
+    if (a === "courier_save") return MC_lock_(function () { return MC_save_(req.data || {}); });
+    if (a === "courier_rekey") return MC_lock_(function () { return MC_rekey_(req.id); });
+    if (a === "create") return MC_lock_(function () { return MC_create_(req.data || {}, req.jwts || {}); });
+    if (a === "update") return MC_lock_(function () { return MC_update_(req.posting, req.data || {}, me); });
+    if (a === "assign") return MC_lock_(function () { return MC_assign_(req.postings || [], req.courier_id, req.expect || {}, req.data || {}, me); });
+    if (a === "remind") return MC_remind_(req.posting, req.text);
+    if (a === "payments") return MC_payments_();
+    if (a === "pay") return MC_lock_(function () { return MC_pay_(req.data || {}); });
+    if (a === "where_all") return MC_whereAll_();
+    if (a === "push_targets") return MC_pushTargets_();
+    return undefined;  // where, unpay, notice, subscribe владельца, ozon_slots, push_test — как раньше
+  }
+
+  // курьер
+  var c = me.c;
+  if (a === "me") return {role: "courier", id: c.id, name: c.name, color: c.color, main: !!c.main};
+  if (a === "list") return MC_read_().rows.filter(function (r) { return r.courier_id === c.id && !MC_isFbs(r); }).map(function (r) {
+    var o = MC_strip_(r);
+    return typeof DL_forCourier === "function" && DL_isDealerPosting(o.posting) ? DL_forCourier(o) : o;
+  });
+  if (a === "payments") return MC_payments_().filter(function (p) { return p.courier_id === c.id; });
+  if (a === "update") return MC_lock_(function () {
+    var out = MC_update_(req.posting, req.data || {}, me);
+    return typeof DL_forCourier === "function" && DL_isDealerPosting(out.posting) ? DL_forCourier(out) : out;
+  });
+  if (a === "subscribe") return subscribe(req.endpoint, MC_subsProp_(c));
+  if (a === "notice") return JSON.parse(MC_props_().getProperty(MC_noticeProp_(c)) || "null");
+  if (a === "ping") return MC_lock_(function () { return MC_ping_(c, req.data || {}); });
+  if (a === "ozon_slots") return c.main ? undefined : [];
+  if (a === "couriers") return [MC_public(c, false)];
+  throw new Error("Нет доступа");
+}
+
+function MC_couriers_(withKey) {
+  var all = MC_read_(), load = MC_load(all.rows, all.reg);
+  return all.reg.map(function (c) { var o = MC_public(c, withKey); o.load = load[c.id]; return o; });
+}
+
+/* ---------- реестр: добавить / переименовать / отключить / перевыпустить ключ ---------- */
+function MC_newKey_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, "").slice(0, 40); }
+function MC_save_(d) {
+  var reg = MC_registry_().map(function (c) { return Object.assign({}, c); });
+  var name = MC_fixName(d.name);
+  var c = d.id ? MC_byId(reg, MC_cleanId(d.id)) : null;
+  if (d.id && !c) throw new Error("Курьер не найден");
+  if (name !== undefined && d.name !== undefined) {
+    if (!name || name === MC_UNASSIGNED) throw new Error("Укажите имя курьера");
+    var same = MC_byName(reg, name);
+    if (same && (!c || same.id !== c.id)) throw new Error("Курьер «" + name + "» уже есть");
+  }
+  var renamed = null;
+  if (!c) {
+    if (!name) throw new Error("Укажите имя курьера");
+    var n = reg.length + 1, id;
+    do { id = "c" + n++; } while (MC_byId(reg, id));
+    c = {id: id, name: name, key: MC_newKey_(), ownKey: true, color: MC_isColor(d.color) ? d.color : MC_COLORS[reg.length % MC_COLORS.length], active: true, main: false};
+    reg.push(c);
+  } else {
+    if (d.name !== undefined && name !== c.name) { renamed = {from: c.name, to: name}; c.name = name; }
+    if (MC_isColor(d.color)) c.color = d.color;
+    if (d.active !== undefined) c.active = d.active !== false;
+  }
+  MC_saveRegistry_(reg);
+  if (renamed) MC_renameRows_(c.id, renamed.to);
+  if (typeof DL_ensureCourierValues_ === "function") try { DL_ensureCourierValues_(); } catch (e) { console.error("Дилеры: список E: " + e); }
+  var active = MC_read_().rows.filter(function (r) { return r.courier_id === c.id && MC_isActive(r); }).length;
+  var out = MC_public(MC_byId(MC_registry_(), c.id), true);
+  out.active_orders = active;
+  return out;
+}
+/** Новое имя курьера — в столбец «Курьер» его строк (ID уже есть) */
+function MC_renameRows_(cid, name) {
+  MC_migrate_({});
+  var all = MC_read_(), col = KEYS.indexOf("courier") + 1;
+  all.rows.forEach(function (r) {
+    if (r.courier_id === cid && r.courier !== name) all.sh.getRange(r._n, col).setValue(name);
+  });
+}
+function MC_rekey_(id) {
+  var reg = MC_registry_().map(function (c) { return Object.assign({}, c); });
+  var c = MC_byId(reg, MC_cleanId(id));
+  if (!c) throw new Error("Курьер не найден");
+  c.key = MC_newKey_(); c.ownKey = true;
+  MC_saveRegistry_(reg);
+  props().deleteProperty(MC_subsProp_(c));  // старый телефон больше не получает пуши
+  return MC_public(MC_byId(MC_registry_(), c.id), true);
+}
+
+/* ---------- создание Ozon-заказа (как createRow, но выбранному курьеру) ---------- */
+function MC_create_(d, jwts) {
+  if (!d.posting) throw new Error("Нет номера отправления");
+  if (MC_isFbs(d)) throw new Error("FBS-склад " + MC_FBS_WH + " курьеру не отправляется");
+  var all = MC_read_(), reg = all.reg;
+  if (all.rows.some(function (r) { return String(r.posting).trim() === String(d.posting).trim(); })) throw new Error("Заказ " + d.posting + " уже у курьера");
+  var c = d.courier_id ? MC_byId(reg, MC_cleanId(d.courier_id)) : (d.courier && MC_byName(reg, d.courier)) || MC_main(reg);
+  if (!c) throw new Error("Курьер не найден");
+  if (c.active === false) throw new Error("Курьер " + c.name + " отключён");
+  var row = Object.assign({date: ""}, d, {
+    courier: c.name, courier_id: c.id, ver: "1",
+    status: "Новый", sent: now(), pay: (Number(d.delivery) || 0) + (Number(d.lift) || 0),
+    delivered_at: "", courier_comment: "",
+  });
+  var sh = all.sh;
+  MC_ext_(sh, true);
+  var n = sh.getLastRow() + 1;
+  MC_put_(sh, n, row);
+  var notice = {type: "new", posting: row.posting, cb: row.cb, packs: row.packs, address: row.address, unload: row.unload};
+  setNotice(notice, MC_noticeProp_(c));
+  row.pushed = c.main ? push(jwts, "SUBS") : push({}, MC_subsProp_(c));
+  delete row.warehouse; delete row.warehouse_id;
+  return row;
+}
+
+/* ---------- изменение строки ---------- */
+var MC_DEALER_FIELDS = ["date", "address", "phone", "packs", "unload", "comment", "status", "cb"];
+function MC_update_(posting, d, me) {
+  var f = MC_find_(posting), cur = f.row, reg = f.all.reg;
+  if (!cur) throw new Error("Заказ " + posting + " не найден");
+  var isDl = typeof DL_isDealerPosting === "function" && DL_isDealerPosting(cur.posting);
+  var data = Object.assign({}, d);
+  var allowed;
+  if (me.role === "courier") {
+    if (cur.courier_id !== me.c.id) throw new Error("Заказ передан другому курьеру — обновите список");
+    allowed = COURIER_FIELDS;
+  } else if (me.role === "dealer") {
+    if (!isDl) throw new Error("Нет доступа");
+    allowed = MC_DEALER_FIELDS;
+  } else allowed = KEYS.filter(function (k) { return ["sent", "posting", "pay", "delivered_at", "courier"].indexOf(k) < 0; });
+  // смена курьера — только через назначение (с проверкой версии)
+  var wantCid = data.courier_id !== undefined ? MC_cleanId(data.courier_id)
+    : data.courier !== undefined ? (MC_fixName(data.courier) === MC_UNASSIGNED || !String(data.courier).trim() ? "" : ((MC_byName(reg, data.courier) || {}).id || "?")) : undefined;
+  if (wantCid === "?") throw new Error("Неизвестный курьер: " + data.courier);
+  if (wantCid !== undefined && wantCid !== cur.courier_id && me.role !== "courier") {
+    var rest = Object.assign({}, data); delete rest.courier; delete rest.courier_id; delete rest.ver; delete rest.expect_cid;
+    var res = MC_assign_([cur.posting], wantCid, (function () { var o = {}; o[cur.posting] = {ver: data.ver, cid: data.expect_cid}; return o; })(), rest, me);
+    if (res.errors.length) throw new Error(res.errors[0].error);
+    return res.rows[0];
+  }
+  if (isDl && data.comment !== undefined && typeof DL_meta === "function") data.comment = DL_withMeta(data.comment, DL_meta(cur.comment) || {});
+  var next = Object.assign({}, cur);
+  allowed.forEach(function (k) { if (data[k] !== undefined) next[k] = unq(data[k]); });
+  if (STATUSES.indexOf(next.status) < 0) throw new Error("Неверный статус");
+  if (me.role === "courier" && cur.status === "Отменён" && next.status !== "Отменён") throw new Error("Заказ отменён");
+  if (next.status === "Доставлен" && cur.status !== "Доставлен") next.delivered_at = now();
+  if (next.status !== "Доставлен" && cur.status === "Доставлен") next.delivered_at = "";
+  next.ver = String((Number(cur.ver) || 0) + 1);
+  next.courier_id = cur.courier_id;
+  var c = MC_byId(reg, cur.courier_id);
+  if (c) next.courier = c.name;
+  MC_put_(f.all.sh, cur._n, next);
+  if (me.role === "courier") MC_notifyOwner_(cur, next, me.c.name);
+  if (isDl && typeof DL_afterChange_ === "function") next = DL_afterChange_(cur, next);
+  return MC_strip_(next);
+}
+
+/**
+ * Назначение / переназначение нескольких заказов одному курьеру (cid "" — снять с курьера, только дилерские).
+ * expect: {posting: {ver, cid}} — что видел менеджер; если строку уже поменяли — ошибка по этому заказу.
+ * data: {date, delivery, lift, notify:false}
+ */
+function MC_assign_(postings, cid, expect, data, me) {
+  var all = MC_read_(), reg = all.reg, sh = all.sh;
+  cid = MC_cleanId(cid);
+  var c = cid ? MC_byId(reg, cid) : null;
+  if (cid && !c) throw new Error("Курьер не найден");
+  if (c && c.active === false) throw new Error("Курьер " + c.name + " отключён");
+  var byPost = {};
+  all.rows.forEach(function (r) { byPost[String(r.posting).trim()] = r; });
+  var out = {rows: [], errors: [], pushed: 0}, toNew = [], toOld = {};
+  (Array.isArray(postings) ? postings : [postings]).forEach(function (p) {
+    var key = String(p || "").trim(), cur = byPost[key];
+    var fail = function (msg) { out.errors.push({posting: key, error: msg}); };
+    if (!cur) return fail("Заказ " + key + " не найден");
+    var isDl = typeof DL_isDealerPosting === "function" && DL_isDealerPosting(cur.posting);
+    if (me.role === "dealer" && !isDl) return fail("Нет доступа");
+    if (MC_isFbs(cur)) return fail("FBS-склад " + MC_FBS_WH + " курьеру не назначается");
+    if (!cid && !isDl) return fail("У заказа Ozon должен быть курьер");
+    if (cur.status === "Доставлен") return fail("Заказ " + (cur.cb || key) + " уже доставлен");
+    var err = MC_verError(cur, expect && expect[key], reg);
+    if (err) return fail(err);
+    var next = Object.assign({}, cur), old = cur.courier_id;
+    next.courier_id = cid;
+    next.courier = c ? c.name : MC_UNASSIGNED;
+    if (cur.status === "Отменён" && isDl) next.status = "Новый";
+    if (data.date !== undefined) next.date = unq(data.date);
+    if (me.role === "admin") {
+      if (data.delivery !== undefined) next.delivery = String(Math.max(0, Math.round(Number(data.delivery) || 0)));
+      if (data.lift !== undefined) next.lift = String(Math.max(0, Math.round(Number(data.lift) || 0)));
+    }
+    if (old !== cid) {
+      next.sent = now();
+      next.courier_comment = "";  // «Принял» и отметки прошлого курьера новому не нужны
+    }
+    if (isDl && typeof DL_meta === "function") {
+      var meta = DL_meta(next.comment) || {};
+      meta.sent = next.sent;
+      next.comment = DL_withMeta(next.comment, meta);
+    }
+    next.ver = String((Number(cur.ver) || 0) + 1);
+    MC_put_(sh, cur._n, next);
+    if (isDl && typeof DL_afterChange_ === "function") next = DL_afterChange_(cur, next);
+    out.rows.push(MC_strip_(next));
+    if (old !== cid) {
+      if (c) toNew.push(next);
+      var oc = MC_byId(reg, old);
+      if (oc && cur.status !== "Отменён") (toOld[oc.id] = toOld[oc.id] || []).push(next);
+    }
+  });
+  if (data.notify !== false) {
+    if (c) out.pushed = MC_pushMany_(c, toNew, "new");
+    Object.keys(toOld).forEach(function (id) { MC_pushMany_(MC_byId(reg, id), toOld[id], "taken", "Заказ передан другому курьеру"); });
+  }
+  return out;
+}
+
+function MC_remind_(posting, text) {
+  var f = MC_find_(posting), r = f.row;
+  if (!r) throw new Error("Заказ " + posting + " не найден");
+  var c = MC_byId(f.all.reg, r.courier_id);
+  if (!c) throw new Error("У заказа нет курьера");
+  return {pushed: MC_pushTo_(c, MC_noticeOf_(r, "remind", String(text || "").slice(0, 200)))};
+}
+/** Адресаты пушей всех курьеров (владелец подписывает JWT под них) */
+function MC_pushTargets_() {
+  var set = {};
+  MC_registry_().forEach(function (c) { subs(MC_subsProp_(c)).forEach(function (e) { set[origin(e)] = 1; }); });
+  return Object.keys(set);
+}
+
+/* ---------- выплаты ---------- */
+function MC_payExt_(sh, create) {
+  var width = Math.max(sh.getLastColumn(), PAY_KEYS.length);
+  var head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
+  var cols = {};
+  var right = width;
+  while (right > PAY_KEYS.length && !head[right - 1]) right--;
+  MC_PAY_EXT.forEach(function (x) {
+    var j = head.indexOf(x[1]) + 1;
+    if (!j && create) { j = ++right; sh.getRange(1, j).setValue(x[1]).setFontWeight("bold"); sh.getRange(1, j, sh.getMaxRows(), 1).setNumberFormat("@"); }
+    cols[x[0]] = j;
+  });
+  return cols;
+}
+function MC_payments_() {
+  var sh = paySheet(), ext = MC_payExt_(sh, false), reg = MC_registry_(), last = sh.getLastRow();
+  if (last < 2) return [];
+  var width = Math.max(PAY_KEYS.length, ext.courier_id, ext.from, ext.to);
+  return sh.getRange(2, 1, last - 1, width).getDisplayValues().filter(function (r) { return String(r[1]).trim(); }).map(function (r) {
+    var p = {};
+    PAY_KEYS.forEach(function (k, i) { p[k] = r[i] || ""; });
+    MC_PAY_EXT.forEach(function (x) { p[x[0]] = ext[x[0]] ? r[ext[x[0]] - 1] || "" : ""; });
+    return MC_payClean(p, reg);
+  });
+}
+function MC_pay_(d) {
+  var reg = MC_registry_();
+  var c = d.courier_id ? MC_byId(reg, MC_cleanId(d.courier_id)) : d.courier ? MC_byName(reg, d.courier) : MC_main(reg);
+  if (!c) throw new Error("Курьер не найден");
+  var amount = Math.round(Number(String(d.amount || "").replace(/[^\d.]/g, "")));
+  if (!(amount > 0)) throw new Error("Укажите сумму выплаты");
+  var dmy = /^\d\d\.\d\d\.\d{4}$/;
+  if (d.date && !dmy.test(d.date)) throw new Error("Дата в формате дд.мм.гггг");
+  if ((d.from && !dmy.test(d.from)) || (d.to && !dmy.test(d.to))) throw new Error("Период в формате дд.мм.гггг");
+  var row = {date: d.date || Utilities.formatDate(new Date(), TZ, "dd.MM.yyyy"), amount: String(amount),
+    comment: String(d.comment || "").replace(/^\[[^\]]+\]\s*/, "").slice(0, 200), id: Utilities.getUuid().slice(0, 8), created: now(),
+    courier_id: c.id, from: d.from || "", to: d.to || ""};
+  var sh = paySheet(), ext = MC_payExt_(sh, true);
+  var width = Math.max(PAY_KEYS.length, ext.courier_id, ext.from, ext.to), vals = [];
+  for (var i = 0; i < width; i++) vals.push("");
+  PAY_KEYS.forEach(function (k, i) { vals[i] = row[k]; });
+  MC_PAY_EXT.forEach(function (x) { vals[ext[x[0]] - 1] = row[x[0]]; });
+  sh.getRange(sh.getLastRow() + 1, 1, 1, width).setNumberFormat("@").setValues([vals]);
+  return row;
+}
+
+/* ---------- геопозиция ---------- */
+function MC_ping_(c, data) {
+  if (c.main) return actionPing(data);  // лист «Курьер_гео», как раньше
+  var key = "GEO_" + c.id, rows = [];
+  try { rows = JSON.parse(MC_props_().getProperty(key) || "[]"); } catch (e) {}
+  rows = rows.concat([normalizeHeartbeat(data, Date.now())]).slice(-MC_GEO_KEEP);
+  MC_props_().setProperty(key, JSON.stringify(rows));
+  return rows[rows.length - 1];
+}
+function MC_whereAll_() {
+  return MC_registry_().map(function (c) {
+    var w;
+    if (c.main) w = actionWhere();
+    else {
+      var rows = [];
+      try { rows = JSON.parse(MC_props_().getProperty("GEO_" + c.id) || "[]"); } catch (e) {}
+      w = {latest: rows.length ? rows[rows.length - 1] : null, track: rows.filter(function (p) { return p.lat != null; })};
+    }
+    return {id: c.id, name: c.name, color: c.color, active: c.active !== false, main: !!c.main, latest: w.latest, track: w.track};
+  });
+}
+
+/* ---------- миграция ---------- */
+/** Строки без «ID курьера» → по имени (Рашад, Михаил, «Михааил»), иначе Рашад; выплаты без ID → Рашад / по «[Имя] » */
+function MC_migrate_(opt) {
+  opt = opt || {};
+  var all = MC_read_(), sh = all.sh, stats = {rows: 0, by: {}, payments: 0, unassigned: 0};
+  var ext = opt.dry ? all.ext : MC_ext_(sh, true);
+  all.rows.forEach(function (r) {
+    stats.by[r.courier_id || "—"] = (stats.by[r.courier_id || "—"] || 0) + 1;
+    if (!r.courier_id) stats.unassigned++;
+    if (r._raw === r.courier_id && r._raw) return;
+    if (!r._raw && !r.courier_id) return;
+    stats.rows++;
+    if (!opt.dry) sh.getRange(r._n, ext.cid).setValue(r.courier_id);
+  });
+  var ps = paySheet(), pext = opt.dry ? MC_payExt_(ps, false) : MC_payExt_(ps, true), reg = all.reg, last = ps.getLastRow();
+  if (last >= 2) {
+    var width = Math.max(PAY_KEYS.length, pext.courier_id || 0);
+    ps.getRange(2, 1, last - 1, width).getDisplayValues().forEach(function (r, i) {
+      if (!String(r[1]).trim()) return;
+      var raw = pext.courier_id ? String(r[pext.courier_id - 1] || "").trim() : "";
+      if (raw) return;
+      stats.payments++;
+      if (!opt.dry) ps.getRange(i + 2, pext.courier_id).setValue(MC_payCid({comment: r[2]}, reg));
+    });
+  }
+  return stats;
+}
+
+/** Один раз из редактора: служебные столбцы, миграция строк и выплат. Пушей нет. */
+function couriersSetup() {
+  var stats = MC_lock_(function () { return MC_migrate_({}); });
+  var reg = MC_registry_();
+  if (typeof DL_ensureCourierValues_ === "function") try { DL_ensureCourierValues_(); } catch (e) { console.log("Дилеры: список E не обновлён (нет прав редактора?) — " + e); }
+  var info = {couriers: reg.map(function (c) { return c.name + (c.main ? " (основной)" : "") + (c.active ? "" : " — отключён"); }), migrated: stats};
+  console.log("Курьеры: " + JSON.stringify(info));
+  return info;
+}
+/** Сухой прогон: кто в реестре и сколько строк/выплат будет привязано. Ничего не пишет. */
+function couriersTest() {
+  var reg = MC_registry_();
+  var info = {couriers: reg.map(function (c) { return {id: c.id, name: c.name, main: c.main, active: c.active, keyOk: String(c.key || "").length >= 24}; }),
+    plan: MC_migrate_({dry: true}), account: (function () { try { return Session.getEffectiveUser().getEmail(); } catch (e) { return ""; } })()};
+  console.log(JSON.stringify(info));
+  return info;
+}
+
+if (typeof module !== "undefined") module.exports = {MC_fixName: MC_fixName, MC_normalize: MC_normalize, MC_serialize: MC_serialize,
+  MC_cidOf: MC_cidOf, MC_isFbs: MC_isFbs, MC_load: MC_load, MC_verError: MC_verError, MC_payCid: MC_payCid, MC_payClean: MC_payClean,
+  MC_gen: MC_gen, MC_packsOf: MC_packsOf, MC_public: MC_public, MC_MAIN_ID: MC_MAIN_ID};

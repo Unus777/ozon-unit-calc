@@ -1,5 +1,6 @@
 /**
- * CourierRemind.gs — автоматические напоминания курьеру (Рашад) о доставках.
+ * CourierRemind.gs — автоматические напоминания курьерам о доставках.
+ * С Couriers.gs — каждому курьеру по его заказам (courier_id) и в его пуши; без него — как раньше, только Рашаду.
  *
  * Отдельный файл того же проекта Apps Script, что и Code.gs (таблица «Заказы озон»).
  * Code.gs НЕ меняется. Все глобальные имена здесь начинаются с CR_ / courierRemind.
@@ -84,6 +85,7 @@ function CR_area_(address) {
 }
 
 function CR_isCourier_(r) {
+  if (r && r._mc) return true;  // строка уже отобрана по courier_id (Couriers.gs)
   var c = String(r && r.courier || "").trim();
   return !c || /^рашад$/i.test(c);
 }
@@ -337,12 +339,41 @@ function CR_hasMoney_(s) {
   return /[₽]|оплат|доставк\w*,\s*₽|подъ[её]м/i.test(String(s || "")) && /\d/.test(String(s || "")) && /₽/.test(String(s || ""));
 }
 
-function CR_send_(notice) {
+function CR_send_(notice, courier) {
   var text = notice && notice.text || "";
   if (/₽/.test(text)) throw new Error("CourierRemind: в тексте напоминания не должно быть сумм");
+  if (courier && typeof MC_pushTo_ === "function") return MC_pushTo_(courier, notice);  // каждому курьеру — его пуши
   setNotice(notice);
   return push({});
 }
+
+/**
+ * План по всем курьерам (Couriers.gs): у каждого свои заказы, свои ключи «отправлено».
+ * У основного курьера ключи без префикса — как раньше, у остальных «<id>:…».
+ */
+function CR_planAll_(rows, now, opt) {
+  if (typeof MC_registry_ !== "function") return CR_plan_(rows, now, opt);
+  var reg = MC_registry_(), out = null;
+  reg.forEach(function (c) {
+    if (c.active === false) return;
+    var mine = [];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      if (MC_cidOf(r, reg) !== c.id || MC_isFbs(r)) continue;
+      var copy = {_mc: true};
+      for (var k in r) if (Object.prototype.hasOwnProperty.call(r, k)) copy[k] = r[k];
+      mine.push(copy);
+    }
+    var p = CR_plan_(mine, now, opt), pre = c.main ? "" : c.id + ":";
+    p.items.forEach(function (it) { it.key = pre + it.key; it.courier = c; });
+    p.seed.forEach(function (it) { if (it && it.key) it.key = pre + it.key; });
+    if (!out) out = {quiet: p.quiet, items: [], seed: [], msk: p.msk};
+    out.items = out.items.concat(p.items);
+    out.seed = out.seed.concat(p.seed);
+  });
+  return out || CR_plan_([], now, opt);
+}
+function CR_rows_() { return typeof MC_read_ === "function" ? MC_read_().rows : listRows(); }
 
 /* ---------- Публичные функции ---------- */
 
@@ -375,12 +406,12 @@ function CR_run_(now, opt) {
   opt = opt || {};
   var msk = CR_msk_(now);
   var rows;
-  try { rows = listRows(); }
+  try { rows = CR_rows_(); }
   catch (e) {
     console.error("CourierRemind: не прочиталась таблица: " + e);
     return {ok: false, error: "list", message: String(e && e.message || e)};
   }
-  var plan = CR_plan_(rows, now, opt);
+  var plan = CR_planAll_(rows, now, opt);
   if (plan.quiet && opt.send) {
     console.log("CourierRemind: тихие часы " + msk.hm + " МСК, пушей нет");
     return {ok: true, quiet: true, sent: 0, at: msk.dmy + " " + msk.hm};
@@ -390,7 +421,7 @@ function CR_run_(now, opt) {
   var i, it;
   // Первый запуск без Install: запоминаем прошедшие окна, ничего ретроактивно не шлём.
   if (opt.send && CR_props_().getProperty("CR_SEEDED") !== "1") {
-    var seedPlan = CR_plan_(rows, now, {install: true, seedPast: true});
+    var seedPlan = CR_planAll_(rows, now, {install: true, seedPast: true});
     for (i = 0; i < seedPlan.seed.length; i++) {
       it = seedPlan.seed[i];
       if (it && it.key && sentMap[it.key] == null) sentMap[it.key] = today;
@@ -398,7 +429,7 @@ function CR_run_(now, opt) {
     CR_saveSent_(sentMap, (now instanceof Date ? now : new Date(now)).getTime());
     CR_props_().setProperty("CR_SEEDED", "1");
     console.log("CourierRemind: первый запуск, запомнено прошедших слотов без отправки");
-    plan = CR_plan_(rows, now, {});
+    plan = CR_planAll_(rows, now, {});
   }
   var planned = [];
   var source = plan.quiet ? [] : plan.items;
@@ -413,7 +444,7 @@ function CR_run_(now, opt) {
       ok: true, dry: true, quiet: plan.quiet, at: msk.dmy + " " + msk.hm,
       count: planned.length,
       items: planned.map(function (x) {
-        return {type: x.type, posting: x.posting, cb: x.cb, key: x.key, text: x.notice && x.notice.text || ""};
+        return {type: x.type, posting: x.posting, cb: x.cb, key: x.key, courier: x.courier ? x.courier.name : "", text: x.notice && x.notice.text || ""};
       })
     };
   }
@@ -421,7 +452,7 @@ function CR_run_(now, opt) {
   for (i = 0; i < planned.length; i++) {
     it = planned[i];
     try {
-      CR_send_(it.notice);
+      CR_send_(it.notice, it.courier);
       sentMap[it.key] = today;
       sent++;
     } catch (err) {
@@ -440,8 +471,8 @@ function courierRemindInstall(arg) {
   lock.waitLock(30000);
   var now = CR_eventToNow_(arg), seeded = 0;
   try {
-    var rows = listRows();
-    var plan = CR_plan_(rows, now, {install: true, seedPast: true});
+    var rows = CR_rows_();
+    var plan = CR_planAll_(rows, now, {install: true, seedPast: true});
     var sentMap = CR_loadSent_();
     var today = Math.floor(now.getTime() / 86400000);
     var i, it, keys = {};
