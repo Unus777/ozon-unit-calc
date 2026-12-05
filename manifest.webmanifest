@@ -2,6 +2,7 @@
   "name": "Алмалы · Доставки",
   "short_name": "Доставки",
   "display": "standalone",
+  "start_url": "./courier.html",
   "scope": "./",
   "background_color": "#f5f4f0",
   "theme_color": "#2f9e44",

@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Доставки</title>
-<link rel="manifest" href="manifest.webmanifest?v=41">
+<link rel="manifest" href="manifest.webmanifest?v=50">
 <script src="theme.js?v=41"></script>
 <style id="splash-css">/* заставка первой загрузки: стили прямо в странице — видна сразу, до style.css; тема — из theme.js выше */
 html{background:#F5F4F0}:root[data-theme="dark"]{background:#0A0D14}
@@ -126,7 +126,18 @@ const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&l
 // ?admin — режим владельца: тот же список, но с правкой всех полей и напоминаниями (ключ владельца из этого браузера)
 const ADMIN_KEY = (() => { try { return localStorage.getItem("dlv_admin"); } catch { return null; } })();
 const IS_ADMIN = new URLSearchParams(location.search).has("admin") && !!ADMIN_KEY;
-const KEY = IS_ADMIN ? ADMIN_KEY : new URLSearchParams(location.search).get("k");
+// Ключ из ссылки запоминаем: иконка на рабочем столе (Android Chrome и др.) часто открывает courier.html без ?k=
+// и тогда показывалось «Нет доступа». start_url в манифесте тоже без ключа — он общий для всех курьеров.
+const KEY = IS_ADMIN ? ADMIN_KEY : (() => {
+  const q = new URLSearchParams(location.search).get("k");
+  if (q) { try { localStorage.setItem("dlv_k", q); } catch {} return q; }
+  try { return localStorage.getItem("dlv_k"); } catch { return null; }
+})();
+if (!IS_ADMIN && KEY && !new URLSearchParams(location.search).get("k")) {
+  const u = new URL(location.href);
+  u.searchParams.set("k", KEY);
+  history.replaceState(null, "", u.pathname + u.search + u.hash);
+}
 const STATUSES = ["Новый", "Согласован", "Доставлен", "Отменён"];
 const FOCUS = new URLSearchParams(location.search).get("o");
 const BADGE = {"Новый": "ship", "Согласован": "way", "Доставлен": "done"};
