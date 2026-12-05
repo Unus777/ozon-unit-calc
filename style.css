@@ -888,3 +888,32 @@ box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--cash) 35%,transparent);anim
 @keyframes lb-shim{from{background-position:100% 0}to{background-position:-100% 0}}
 @media(prefers-reduced-motion:reduce){.loadbar i{animation:none;background:var(--acc);opacity:.6}.cash-big{animation:none}}
 .daybar .db-cash{grid-column:1/-1;display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;background:var(--cash-bg);color:var(--cash);font-size:13px;font-weight:650}.daybar .db-cash b{margin-left:auto;font-weight:800}
+
+/* ======================================================================
+   Выравнивание интерфейса (v46): курьер и общие элементы
+   Кнопки: 56/52 — главная, 48 — обычная, 44 — значок, 36 — компактная; радиус 14 (крупные 16), чипы 999.
+   ====================================================================== */
+/* шапка карточки «следующий заказ»: плашка статуса — одна линия со значком, не растягивается */
+.next-head .badge{display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;max-width:100%;width:fit-content;height:28px;line-height:28px;padding:0 10px}
+.next-head .badge .ic{vertical-align:baseline;margin:0;flex:0 0 auto;width:15px;height:15px}
+.next-head .badge::before{display:none}
+.next-head .grow{display:flex;align-items:center}
+.pt .ph .r>.badge{display:inline-flex;line-height:1}
+/* строка заказа: адрес до двух строк, кнопки 44, цена не сжимает адрес */
+.crow-main b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25}
+.crow-main .mut{display:block;line-height:1.35}
+.crow-main .mut .src,.crow-main .mut .tag{vertical-align:1px}
+.crow-act{gap:6px}
+a.crow-btn{width:44px;height:44px;min-height:44px}
+.crow-pay{flex:0 0 auto;margin-left:auto;padding-left:4px}
+button.crow-hit{gap:8px}
+/* кнопки действий: ровная сетка, значок и подпись по центру, подпись не переносится */
+.pt .pa .btn-call,.pt .pa .btn-route,.pt .pa .btn-done,.pt .pa .btn-agree,.mc-a1 .btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pt .pa{gap:8px}
+/* вкладки и чипы: одна высота и радиус */
+.seg button,.otabs button{line-height:1.1;white-space:nowrap}
+/* шторка: заголовки групп на одной линии с полями, строки той же высоты, что кнопки и поля (48) */
+.sgroup{padding:20px 0 8px}
+.sitem{min-height:48px}
+.sheet-panel>button.text.wide{min-height:44px}
+.sitem>.ic{width:20px;height:20px;flex:0 0 20px}

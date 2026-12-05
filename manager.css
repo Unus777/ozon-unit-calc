@@ -1020,3 +1020,83 @@ body:has(#sheet:not([hidden])) .c-selbar{opacity:0;pointer-events:none;transform
 .c-payform .c-period,.c-payform .c-calcres{grid-column:1/-1}
 .c-opt .m-ava::after,.c-row .m-ava::after,.c-newlink .m-ava::after{display:none}
 @media(max-width:480px){.c-period>span{flex:1 1 100%}.c-period>button{flex:1 1 100%}}
+
+/* ======================================================================
+   Выравнивание интерфейса менеджера (v9)
+   Шкала кнопок: 52 — главная в подвале шторки, 44 — обычная, 40 — вторичная в подвале и карточке, 36 — компактная.
+   Радиус: 14 — крупные кнопки, 12 — средние и поля, 999 — чипы и вкладки. Значок и подпись в одну линию, между ними 8.
+   ====================================================================== */
+/* --- шторка: подвал держит ВСЕ действия, тело прокручивается --- */
+.mgr .sheet-panel{overscroll-behavior:contain}
+.mgr .sheet-panel>form{display:flex;flex-direction:column;flex:1 0 auto}
+.mgr .sdock{margin-top:auto;align-items:stretch}
+.sdock>button,.sd-row>button,.sd-sec>button{white-space:nowrap}
+.sdock>button.soft,.sd-row>button.soft{flex:0 0 112px;width:112px}
+.sdock.sd-col{flex-direction:column;gap:10px}
+.sd-row,.sd-sec{display:flex;gap:10px;width:100%;min-width:0}
+.sd-row>button{height:52px;min-height:52px;border-radius:14px;font-size:16px;font-weight:700}
+.sd-row>.f1{flex:1 1 0;min-width:0}
+.sd-sec{flex-wrap:wrap}
+.sdock .sd-sec>button{flex:1 1 calc(50% - 5px);min-width:0;height:40px;min-height:40px;padding:0 12px;border-radius:12px;font-size:14px;font-weight:650;line-height:1.2}
+.sd-sec>button .ic{flex:0 0 auto;width:18px;height:18px}
+@media(max-width:560px){.sd-sec>button{flex-basis:100%}}
+.d-facts{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
+.d-facts b{overflow-wrap:anywhere;line-height:1.3}
+.d-facts span{line-height:1.3}
+/* быстрые действия: ряды по 3, последний ряд делит ширину поровну — без одиноких плиток */
+.m-qas{grid-template-columns:repeat(6,minmax(0,1fr))}
+.m-qa,a.m-qa{grid-column:span 2;min-width:0}
+.m-qa>span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-qas>:last-child:nth-child(3n+2),.m-qas>:nth-last-child(2):nth-child(3n+1){grid-column:span 3}
+.m-qas>:last-child:nth-child(3n+1){grid-column:span 6}
+.m-qas:has(>:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+.m-qas:has(>:nth-child(4):last-child)>*{grid-column:auto}
+/* --- чипы курьеров и кнопка «Выбрать»: один ряд, одна высота --- */
+.c-bar{align-items:center;gap:8px}
+.c-fchips button{height:36px;min-height:36px;padding:0 12px;gap:6px;font-size:14px;line-height:1}
+.c-selbtn{height:36px;min-height:36px;padding:0 12px;border-radius:12px;white-space:nowrap}
+@media(max-width:480px){.c-fchips{gap:6px}.c-fchips button{padding:0 10px;font-size:13.5px}.c-selbtn{padding:0 10px;font-size:13.5px;gap:6px}}
+/* --- карточка курьера: кнопки поровну, плитки без обрезки --- */
+.m-ract{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.m-ract .m-btn{flex:none;min-width:0;padding:0 10px;white-space:nowrap}
+.m-rstats b{font-size:17px;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+@media(max-width:480px){.m-rstats{gap:4px}.m-rstats b{font-size:15px}.m-rstats span{font-size:10px}}
+.c-extra{align-items:center;min-height:24px}
+.c-extra>span{line-height:1.3}
+.c-extra .src{flex:0 0 auto}
+/* команда: кнопки в сетке одинаковой ширины */
+.c-mact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.c-mact>:last-child:nth-child(odd){grid-column:1/-1}
+.c-mact .m-btn{min-width:0;white-space:nowrap;padding:0 10px}
+/* выплаты: кнопки рядом с полями той же высоты, что и поля */
+.c-period{align-items:center}
+.c-period .m-btn,.c-period>button{height:48px;min-height:48px;border-radius:14px}
+.c-period>span{line-height:1.2}
+.c-addrow{align-items:stretch}.c-addrow .m-btn,.c-addrow>button{height:48px;min-height:48px;white-space:nowrap}
+/* плитки сведений в шторке: подпись и значение в одну сетку */
+.m-facts small{font-size:11.5px;letter-spacing:-.01em;line-height:1.3}
+.m-facts span,.m-facts b{line-height:1.3}
+/* подписи полей — один стиль во всех шторках */
+.d-f>span,.m-fl>span,.m-send label>span,.m-cbfield>span:first-child{font-size:13px;font-weight:650;letter-spacing:0;text-transform:none;color:var(--ink2);line-height:1.3}
+.d-f{gap:8px}
+.d-f input,.m-send input:not([type=checkbox]):not([type=radio]){height:48px;border-radius:12px}
+.d-row2{gap:12px;align-items:end}
+.sdock>.oz-lock,.sdock>button.m-go{min-height:52px}
+.m-rh .grow{min-width:0;flex:1}
+@media(max-width:480px){.m-rh .grow>span{font-size:12.5px;white-space:nowrap}.m-rh .m-ava{width:48px;height:48px}.m-rashad .m-rh{gap:10px}}
+/* единый радиус и высоты у мелких кнопок */
+.o-edit-btn{height:36px;min-height:36px;border-radius:12px}
+.o-link{border-radius:12px}
+.o-dbtn{align-items:flex-start;border-radius:14px;padding:12px 14px}
+.o-dbtn>.ic{margin-top:1px}
+.o-dbtn span{text-align:left}
+/* строки-предупреждения: значок на уровне первой строки текста */
+.m-banner{align-items:flex-start}
+.m-banner>.ic{flex:0 0 auto;margin-top:2px}
+.m-banner span{line-height:1.4;min-width:0}
+.c-period{margin-top:6px}
+@media(max-width:480px){.c-period input[type=date]{padding:0 8px;font-size:14px;min-width:0;flex:1 1 0}.c-period i{flex:0 0 auto}}
+.m-seg input[type=date]{min-width:0;padding:0 6px;font-size:13px}
+.d-bar{align-items:stretch}
+.d-bar .m-btn{height:48px;min-height:48px;border-radius:14px}
+@media(max-width:420px){.d-bar .m-btn{width:48px}}

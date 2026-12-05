@@ -191,26 +191,28 @@ function openDealer(posting) {
     DL_TABLE ? `<a class="m-qa" href="${e(DL_TABLE)}${d.row ? (DL_TABLE.includes("#") ? "&" : "#") + "range=A" + d.row : ""}" target="_blank" rel="noopener">${ic("link")}<span>${d.row ? "Строка " + d.row : "Таблица"}</span></a>` : "",
     ADMIN() && live && isAssigned(r) ? `<button type="button" class="m-qa" data-remind="${e(r.posting)}">${ic("bell")}<span>Напомнить</span></button>` : "",
   ].filter(Boolean).join("");
-  const facts = [
+  const factsRaw = [
     ["Дилер платит", d.price == null || d.price === 0 ? `<span class="d-miss">не указано</span>` : rub(d.price)],
     ADMIN() ? ["Курьеру", num(r.pay) ? rub(num(r.pay)) : "—"] : null,
     ["Упаковок", e(r.packs || "—")],
     ["Дата", e(dlWhen(r))],
-  ].filter(Boolean).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+  ].filter(Boolean);
+  const factsN = factsRaw.length % 2 ? 3 : 2;  // 4 плитки — 2×2, 3 плитки — в ряд: без одинокой плитки внизу
+  const facts = factsRaw.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
   const note = info.note ? `<div class="d-note">${e(info.note).replace(/\n/g, "<br>")}</div>` : "";
   const flags = live ? dlFlags(r, d) : "";
-  const form = live ? `<form class="d-form" data-dform="${e(r.posting)}">
-  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}</span>${courierPicker(sel, r.date, {cur: curId})}</div>
-  <div class="d-row2">${ADMIN() ? `<label class="d-f"><span>Цена курьеру, ₽</span><input name="delivery" inputmode="numeric" autocomplete="off" value="${num(r.delivery) || ""}" placeholder="${d.price ? Math.round(d.price) : "2500"}"></label>` : ""}
-  <label class="d-f"><span>Дата доставки</span><input type="date" name="date" value="${dlIso(r.date)}"></label></div>
-  <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Закрыть</button><button class="f1 m-go">${ic("send")}${isAssigned(r) ? "Сохранить" : "Отправить курьеру"}</button></div>
-</form>` : "";
   const more = [
     live ? `<button type="button" class="m-btn ghost sm" data-dstatus="Доставлен" data-p="${e(r.posting)}">${ic("check")}Отметить доставленным</button>` : "",
     r.status === "Доставлен" ? `<button type="button" class="m-btn ghost sm" data-dstatus="Согласован" data-p="${e(r.posting)}">${ic("back")}Вернуть в работу</button>` : "",
     cash && r.status === "Доставлен" ? `<button type="button" class="m-btn ${cash.done ? "ghost" : "ok"} sm" data-dcash="${e(r.posting)}" data-undo="${cash.done ? 1 : ""}">${ic("cash")}${cash.done ? "Наличные не сданы" : "Наличные сданы"}</button>` : "",
     live ? `<button type="button" class="m-btn ghost danger sm" data-dstatus="Отменён" data-p="${e(r.posting)}">${ic("x")}Отменить</button>` : "",
   ].filter(Boolean).join("");
+  const form = live ? `<form class="d-form" data-dform="${e(r.posting)}">
+  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}</span>${courierPicker(sel, r.date, {cur: curId})}</div>
+  <div class="d-row2">${ADMIN() ? `<label class="d-f"><span>Цена курьеру, ₽</span><input name="delivery" inputmode="numeric" autocomplete="off" value="${num(r.delivery) || ""}" placeholder="${d.price ? Math.round(d.price) : "2500"}"></label>` : ""}
+  <label class="d-f"><span>Дата доставки</span><input type="date" name="date" value="${dlIso(r.date)}"></label></div>
+  <div class="sdock sd-col"><div class="sd-row"><button type="button" class="soft" data-close>Закрыть</button><button class="f1 m-go">${ic("send")}${isAssigned(r) ? "Сохранить" : "Отправить курьеру"}</button></div>${more ? `<div class="sd-sec">${more}</div>` : ""}</div>
+</form>` : "";
   $("sheetPanel").innerHTML = `<div class="grab"></div>
 <div class="m-sh-head"><div><div class="m-eyebrow"><span class="src dl">Дилер</span><span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span><span class="o-cb">${e(r.cb)}</span></div>
 <h2>${e(area)}</h2><div class="mut">${e(rest)}</div></div>
@@ -218,11 +220,11 @@ function openDealer(posting) {
 ${qa ? `<div class="m-qas">${qa}</div>` : ""}
 ${cash ? `<div class="cash-big${cash.done ? " done" : ""}">${ic("cash")}<div><small>${cash.done ? "Наличные сданы " + e(String(cash.at).slice(0, 5)) : "Курьер берёт наличными"}</small><b class="num">${rub(cash.sum)}</b></div></div>` : ""}
 ${flags ? `<div class="d-flags">${flags}</div>` : ""}
-<div class="d-facts">${facts}</div>
+<div class="d-facts" style="--n:${factsN}">${facts}</div>
 ${r.phone ? `<p class="d-line">${ic("phone", "s")}<a href="${e(tel)}">${e(dlPhone(r.phone))}</a></p>` : `<p class="d-line d-miss">${ic("phone", "s")}Телефон не распознан — проверьте в таблице дилеров</p>`}
 ${note}
 ${form}
-${more ? `<div class="d-more">${more}</div>` : ""}`;
+${!live && more ? `<div class="sdock sd-col"><div class="sd-sec">${more}</div></div>` : ""}`;
   sheetShow();
 }
 
