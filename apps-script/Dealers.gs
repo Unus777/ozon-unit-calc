@@ -275,13 +275,16 @@ function dealerRoute(req) {
   if (me.role === "admin") {
     if (a === "dealer_meta") return DL_meta_();
     if (a === "dealer_send") return DL_lock_(function () { return DL_send_(req.posting, req.data || {}, me); });
-    if (a === "dealer_sync") return DL_lock_(function () { return DL_sync_({notify: true}); });
+    if (a === "dealer_sync") return DL_lock_(DL_syncAndAssign_);
     if (a === "cash_done") return DL_lock_(function () { return DL_cashDone_(req.posting, req.done !== false); });
     return undefined;
   }
   // менеджер по дилерам: только строки DL, без выплат и денег магазина
   if (a === "me") return {role: "dealer", name: "Менеджер по дилерам"};
-  if (a === "list") return MC_read_().rows.filter(function (r) { return DL_isDealerPosting(r.posting); }).map(function (r) { return DL_forDealer(MC_strip_(r)); });
+  if (a === "list") {
+    var rows = MC_read_().rows.filter(function (r) { return DL_isDealerPosting(r.posting); });
+    return (typeof MC_aaRows_ === "function" ? MC_aaRows_(rows) : rows.map(MC_strip_)).map(DL_forDealer);
+  }
   if (a === "couriers") return MC_couriers_(false).filter(function (c) { return c.active; });
   if (a === "dealer_meta") return DL_meta_();
   if (a === "dealer_send") { var out = DL_lock_(function () { return DL_send_(req.posting, req.data || {}, me); }); out.row = DL_forDealer(out.row); return out; }
@@ -290,7 +293,7 @@ function dealerRoute(req) {
     o.rows = o.rows.map(DL_forDealer);
     return o;
   });
-  if (a === "dealer_sync") return DL_lock_(function () { return DL_sync_({notify: true}); });
+  if (a === "dealer_sync") return DL_lock_(DL_syncAndAssign_);
   if (a === "cash_done") return DL_lock_(function () { return DL_forDealer(DL_cashDone_(req.posting, req.done !== false)); });
   if (a === "update") {
     if (!DL_isDealerPosting(req.posting)) throw new Error("Нет доступа");
@@ -441,7 +444,7 @@ function DL_saveMap_(map, used) {
 function DL_ensureStatusValues_(sh, col, values) {
   var rule = sh.getRange(2, col).getDataValidation();
   var list = [];
-  if (rule && rule.getCriteriaType() === SpreadsheetApp.DataValidationCriteriaType.VALUE_IN_LIST) list = rule.getCriteriaValues()[0].slice();
+  if (rule && rule.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) list = rule.getCriteriaValues()[0].slice();
   else if (rule) return;  // правило другого типа — не трогаем
   var missing = values.filter(function (v) { return v && list.indexOf(v) < 0; });
   if (!missing.length) return;
@@ -679,10 +682,10 @@ function dealerSetup() {
   var stamp = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd");
   var hasBackup = book.getSheets().some(function (s) { return s.getName().indexOf(DL_TAB + "_backup_") === 0; });
   try { if (!hasBackup) tab.copyTo(book).setName(DL_TAB + "_backup_" + stamp); }
-  catch (err) { if (DL_noEdit_(err)) canEdit = false; else throw err; }
+  catch (err) { canEdit = false; console.log("Дилеры: копию вкладки сделать не удалось — запись выключена: " + (err && err.message || err || "без текста")); }
   if (canEdit) {
     try { DL_cols_(tab, true); DL_ensureCourierValues_(); }
-    catch (err) { if (DL_noEdit_(err)) canEdit = false; else throw err; }
+    catch (err) { canEdit = false; console.log("Дилеры: служебные столбцы не добавлены — запись выключена: " + (err && err.message || err || "без текста")); }
   }
   var stats = DL_lock_(function () { return DL_sync_({notify: false, setup: true}); });
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === DL_TICK_FN) ScriptApp.deleteTrigger(t); });
@@ -698,9 +701,25 @@ function dealerSetup() {
 function dealerSyncTick() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(15000)) { console.log("Дилеры: занято, пропуск"); return; }
-  try { return DL_sync_({notify: true}); }
+  var stats;
+  try { stats = DL_sync_({notify: true}); }
   catch (e) { console.error("Дилеры: синхронизация: " + e); }
+  try { DL_autoAssign_(stats); }  // новые заказы без курьера → курьерам (Couriers.gs), под той же блокировкой
+  catch (e) { console.error("Автораспределение: " + e); }
   finally { lock.releaseLock(); }
+  return stats;
+}
+/** Автораспределение после синхронизации (блокировка уже взята) */
+function DL_autoAssign_(stats) {
+  if (typeof MC_autoAssign_ !== "function") return null;
+  var res = MC_autoAssign_({});
+  if (stats && res) stats.auto = res.assigned || 0;
+  return res;
+}
+function DL_syncAndAssign_() {
+  var stats = DL_sync_({notify: true});
+  try { DL_autoAssign_(stats); } catch (e) { console.error("Автораспределение: " + e); }
+  return stats;
 }
 
 /** Сухой прогон — ничего не пишет; смотреть «Журнал выполнения» */

@@ -4,6 +4,7 @@
 // Со старым скриптом таблицы всё работает как раньше: все строки — основного курьера, новые действия подсказывают обновить скрипт.
 const COURIER_PAGE = "https://unus777.github.io/ozon-unit-calc/courier.html";
 let CF = "all", SEL = null, CTAB = "now", PAY_CID = "", CADMIN = false, NEWLINK = null;
+let AA_ON = null;  // автораспределение новых заказов: true / false; null — старый скрипт без него
 const ARCHF = {cid: "", src: "", preset: "30", from: "", to: "", q: ""};
 
 const cById = id => courierList().find(c => c.id === id) || null;
@@ -60,7 +61,9 @@ function courierPicker(sel, day, opts = {}) {
   const list = activeCouriers().slice();
   const keep = opts.cur && cById(opts.cur);
   if (keep && keep.active === false) list.push(keep);
-  return `<div class="c-pick" role="radiogroup" aria-label="Курьер" data-cpick>${list.map(c => `<label class="c-opt" style="--cc:${e(c.color)}">` +
+  const auto = opts.auto ? `<label class="c-opt c-opt-auto"><input type="radio" name="courier_id" value="auto"${sel === "auto" ? " checked" : ""}>` +
+    `<span class="c-opt-in"><i class="m-ava sm cc c-ava-auto" aria-hidden="true">${ic("spark", "s")}</i><span class="c-opt-t"><b>Авто</b><small>по загрузке на дату</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>` : "";
+  return `<div class="c-pick" role="radiogroup" aria-label="Курьер" data-cpick>${auto}${list.map(c => `<label class="c-opt" style="--cc:${e(c.color)}">` +
     `<input type="radio" name="courier_id" value="${e(c.id)}"${c.id === sel ? " checked" : ""}${c.active === false ? " disabled" : ""}>` +
     `<span class="c-opt-in">${cAva(c)}<span class="c-opt-t"><b>${e(c.name)}${c.id === opts.cur ? ' <small class="c-now">сейчас</small>' : ""}</b><small data-cload="${e(c.id)}">${e(loadText(c, day))}</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>`).join("")}` +
     `${opts.none ? `<label class="c-opt none"><input type="radio" name="courier_id" value=""${!sel ? " checked" : ""}><span class="c-opt-in">${cAva(null)}<span class="c-opt-t"><b>Без курьера</b><small>снять назначение</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>` : ""}</div>`;
@@ -210,11 +213,13 @@ document.addEventListener("submit", async ev => {
     toast(isOldScript(err) ? "Скрипт таблицы ещё старый — установите Couriers.gs, чтобы назначать курьеров" : err.message, true);
   }
 });
+// Метка «авто»: курьера выбрало автораспределение (видит только менеджер)
+const autoTag = d => ` <small class="c-auto-tag" title="Назначен автоматически${d.auto_why ? ": " + e(d.auto_why) : ""}">авто</small>`;
 // Строка «Курьер» в карточке заказа
 function courierRowHtml(d) {
   if (!d || !ADMIN() || !SCRIPT_URL || !manyCouriers()) return "";
   const c = isAssigned(d) ? cById(cidOf(d)) : null, live = isLiveRow(d);
-  return `<div class="c-row" style="--cc:${e(c ? c.color : "#94A3B8")}">${cAva(c)}<div class="grow"><span>${live ? "Везёт" : d.status === "Доставлен" ? "Доставил" : "Курьер"}</span><b>${e(c ? c.name : "Не назначен")}</b></div>` +
+  return `<div class="c-row" style="--cc:${e(c ? c.color : "#94A3B8")}">${cAva(c)}<div class="grow"><span>${live ? "Везёт" : d.status === "Доставлен" ? "Доставил" : "Курьер"}</span><b>${e(c ? c.name : "Не назначен")}${c && d.auto ? autoTag(d) : ""}</b></div>` +
     `${live && !fbsRow(d) ? `<button type="button" class="m-btn tint sm" data-reassign="${e(d.posting)}">${ic("swap", "s")}Сменить</button>` : ""}</div>`;
 }
 
@@ -496,6 +501,9 @@ function drawTeam() {
       ${c.main ? "" : `<button type="button" class="m-btn ${c.active === false ? "ok" : "ghost danger"} sm" data-cactive="${e(c.id)}" data-on="${c.active === false ? 1 : ""}">${ic(c.active === false ? "check" : "ban", "s")}${c.active === false ? "Включить" : "Отключить"}</button>`}</div>` : ""}
   </section>`;
   }).join("")}</div>
+  ${CADMIN && AA_ON !== null ? `<section class="m-card c-auto"><label class="c-auto-row"><span class="grow"><b>Автораспределение новых заказов</b>
+    <span>Новый заказ без курьера уходит тому, у кого меньше точек на эту дату. Если дилер попросил курьера — ему.</span></span>
+    <input type="checkbox" role="switch" data-aa${AA_ON ? " checked" : ""} aria-label="Автораспределение новых заказов"><i class="c-sw" aria-hidden="true"></i></label></section>` : ""}
   ${CADMIN ? `<form class="m-card c-add" data-cadd><h3>${ic("plus", "s")}Новый курьер</h3><div class="c-addrow"><input name="name" placeholder="Имя, например «Михаил»" maxlength="40" aria-label="Имя курьера" required autocomplete="off"><button class="m-btn pri">${ic("plus", "s")}Добавить</button></div>
     <p class="m-hint">Ссылку курьера видите только вы. «Новая ссылка» отключает старую — прежний телефон перестанет видеть заказы и получать уведомления.</p></form>` : ""}`;
 }
@@ -534,6 +542,22 @@ document.addEventListener("click", async ev => {
     if (!on && !confirm(`Отключить ${courierGen(c.name)}?\n\nОн перестанет видеть заказы и получать уведомления.${a ? `\nУ него ${plural(a, "заказ", "заказа", "заказов")} в работе — переназначьте их другому курьеру.` : ""}`)) return;
     courierCall({action: "courier_save", data: {id: c.id, active: on}}, () => toast(on ? `${c.name} снова в команде ✓` : `${c.name} отключён`));
   }
+});
+async function loadAutoAssign() {
+  if (!ADMIN() || !SCRIPT_URL) return;
+  try { AA_ON = !!(await sheetApi({action: "auto_assign", key: ADMIN()})).on; } catch { AA_ON = null; }
+  if (document.body.dataset.view === "courier" && CTAB === "team") drawTeam();
+}
+document.addEventListener("change", async ev => {
+  const x = ev.target;
+  if (!x || !x.matches || !x.matches("input[data-aa]")) return;
+  const want = x.checked;
+  x.disabled = true;
+  try {
+    AA_ON = !!(await sheetApi({action: "auto_assign", key: ADMIN(), data: {on: want}})).on;
+    toast(AA_ON ? "Автораспределение включено ✓ Заказы, которые уже ждут курьера, не трогаем" : "Автораспределение выключено — курьера выбираете вы");
+  } catch (err) { x.checked = !want; toast(isOldScript(err) ? "Скрипт таблицы ещё старый — обновите Couriers.gs" : err.message, true); }
+  x.disabled = false;
 });
 document.addEventListener("submit", async ev => {
   const f = ev.target.closest && ev.target.closest("form[data-cadd]");

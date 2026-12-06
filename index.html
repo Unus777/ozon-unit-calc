@@ -53,7 +53,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
 <link rel="stylesheet" href="style.css?v=51">
-<link rel="stylesheet" href="manager.css?v=9">
+<link rel="stylesheet" href="manager.css?v=10">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -228,8 +228,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=3"></script>
-<script src="couriers.js?v=1"></script>
+<script src="dealers.js?v=4"></script>
+<script src="couriers.js?v=2"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -369,7 +369,7 @@ async function sendToCourier(number, cbRaw, details) {
     phone: phone ? "+" + phone : "", ext: (posting.addressee || {}).pin || "",
     packs: posting.products.map(p => `${p.quantity} уп ${tileFormat(p.offer_id, p.name) || p.offer_id}`).join(", "),
     unload, delivery, lift,
-    ...(details.courier_id ? {courier_id: details.courier_id, courier: courierName0(details.courier_id)} : {}),
+    ...(details.courier_id === "auto" ? {courier_id: "auto"} : details.courier_id ? {courier_id: details.courier_id, courier: courierName0(details.courier_id)} : {}),
     date: details.date || "",
     comment: deliveryComment({...details, ozon: courierInfo, note: [a.comment, details.note].filter(Boolean).join("\n")}),
   };
@@ -1128,7 +1128,7 @@ function openSendSheet(posting, rep) {
 ${old ? `<div class="o-replnote">${ic("swap", "s")}<span>После отправки заказ <b>${e(old.cb || rep.old)}</b> (${e(addrParts(old.address)[0])}) станет «Отменён», курьеру придёт уведомление.</span></div>` : ""}
 <form class="send m-send" data-send="${e(posting)}"${old ? ` data-replold="${e(rep.old)}"` : ""}>
   <label class="m-cbfield"><span>Номер ЦБ из 1С</span><span class="pref">ЦБ-<input name="cb" placeholder="970" value="${e(oCb)}" aria-label="Номер ЦБ" inputmode="numeric" autocomplete="off" required></span></label>
-  ${manyCouriers() ? `<div class="m-fl"><span>Кто повезёт</span>${courierPicker(old ? cidOf(old) : defaultCid(), oDate)}</div>` : ""}
+  ${manyCouriers() ? `<div class="m-fl"><span>Кто повезёт</span>${courierPicker(old ? cidOf(old) : AA_ON && CF === "all" ? "auto" : defaultCid(), oDate, {auto: !old && AA_ON === true})}</div>` : ""}
   <div class="m-pay"><div class="m-pay-h"><span>Оплата курьеру</span><b id="sendTotal">${rub(dlv + lift)}</b></div>
     <div class="g2"><label><span>Доставка, ₽<i class="o-oz${dlv ? "" : " off"}">из Ozon</i></span><input name="delivery_pay" inputmode="numeric" value="" placeholder="${dlv}" data-oz="${dlv}"></label>
     <label><span>Подъём, ₽<i class="o-oz${lift ? "" : " off"}">из Ozon</i></span><input name="lift_pay" inputmode="numeric" value="" placeholder="${lift}" data-oz="${lift}"></label></div>
@@ -2128,7 +2128,7 @@ $("app").addEventListener("submit", async ev => {
       drawOrders();
     } else {
       const who = manyCouriers() ? rowCourierName(r) : "";
-      toast(r.keyWarn ? "Заказ у курьера. " + r.keyWarn : r.pushed ? `Отправлено ${who ? courierDat(who) : "курьеру"} ✓` : `Заказ у ${who ? courierGen(who) : "курьера"}, но пуш не дошёл: курьер не включил уведомления`, !!(r.keyWarn || !r.pushed));
+      toast(r.keyWarn ? "Заказ у курьера. " + r.keyWarn : r.pushed ? `Отправлено ${who ? courierDat(who) : "курьеру"}${r.auto ? " (авто)" : ""} ✓` : `Заказ у ${who ? courierGen(who) : "курьера"}, но пуш не дошёл: курьер не включил уведомления`, !!(r.keyWarn || !r.pushed));
       closeSheet();
       drawOrders();
     }

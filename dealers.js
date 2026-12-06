@@ -34,6 +34,7 @@ async function loadCouriers() {
   if (COURIERS) return COURIERS;
   // владелец получает реестр со ссылками (couriers_admin), дилер — только имена и загрузку
   if (ADMIN()) try { COURIERS = norm(await sheetApi({action: "couriers_admin", key: ADMIN()})); CADMIN = true; DL_OLD = false; } catch { CADMIN = false; }
+  if (CADMIN && typeof loadAutoAssign === "function") loadAutoAssign();
   if (!COURIERS) try { COURIERS = norm(await sheetApi({action: "couriers", key: DKEY()})); DL_OLD = false; }
   catch (err) { COURIERS = null; if (/Неизвестное действие/.test(err.message || "")) DL_OLD = true; }
   if (!DL_OLD && !DL_TABLE) sheetApi({action: "dealer_meta", key: DKEY()}).then(m => {
@@ -208,7 +209,7 @@ function openDealer(posting) {
     live ? `<button type="button" class="m-btn ghost danger sm" data-dstatus="Отменён" data-p="${e(r.posting)}">${ic("x")}Отменить</button>` : "",
   ].filter(Boolean).join("");
   const form = live ? `<form class="d-form" data-dform="${e(r.posting)}">
-  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}</span>${courierPicker(sel, r.date, {cur: curId})}</div>
+  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}${isAssigned(r) && r.auto && typeof autoTag === "function" ? autoTag(r) : ""}</span>${courierPicker(sel, r.date, {cur: curId})}</div>
   <div class="d-row2">${ADMIN() ? `<label class="d-f"><span>Цена курьеру, ₽</span><input name="delivery" inputmode="numeric" autocomplete="off" value="${num(r.delivery) || ""}" placeholder="${d.price ? Math.round(d.price) : "2500"}"></label>` : ""}
   <label class="d-f"><span>Дата доставки</span><input type="date" name="date" value="${dlIso(r.date)}"></label></div>
   <div class="sdock sd-col"><div class="sd-row"><button type="button" class="soft" data-close>Закрыть</button><button class="f1 m-go">${ic("send")}${isAssigned(r) ? "Сохранить" : "Отправить курьеру"}</button></div>${more ? `<div class="sd-sec">${more}</div>` : ""}</div>

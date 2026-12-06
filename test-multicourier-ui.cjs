@@ -21,9 +21,10 @@ const ctx = {console, URL, Intl, Date, Math, JSON, Number, String, Array, Object
   document: {addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => ({style: {}, setAttribute() {}, appendChild() {}}), documentElement: {dataset: {}, classList: {add() {}, remove() {}, toggle() {}}}, body: {classList: {toggle() {}}, dataset: {}}},
   localStorage: {getItem: () => null, setItem() {}}, location: {hash: "", search: ""}, requestAnimationFrame: f => f(), setInterval: () => 0, clearInterval() {}, addEventListener() {}, matchMedia: () => ({matches: false, addEventListener() {}}), navigator: {}};
 ctx.window = ctx; ctx.self = ctx; ctx.ADMIN = () => ""; ctx.todayStr = () => "01.01.2000"; ctx.shortDate = s => String(s).slice(0, 5);
+ctx.e = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 vm.createContext(ctx);
 vm.runInContext(read("config.js") + "\n" + read("dealers.js").replace(/^applyDealerAccess.*$/m, "") + "\n" + read("couriers.js") +
-  "\n;globalThis.__t = {courierGen, courierDat, cfPassRow, setCF: v => { CF = v; }, setCouriers: v => { COURIERS = v; }, courierList, loadText, cidOf, isMainRow};", ctx);
+  "\n;globalThis.__t = {courierGen, courierDat, cfPassRow, setCF: v => { CF = v; }, setCouriers: v => { COURIERS = v; }, courierList, loadText, cidOf, isMainRow, courierPicker, autoTag};", ctx);
 const T = ctx.__t;
 assert.strictEqual(T.courierGen("Рашад"), "Рашада");
 assert.strictEqual(T.courierGen("Михаил"), "Михаила");
@@ -41,4 +42,11 @@ assert.strictEqual(T.cfPassRow({posting: "3", courier: "Рашад", courier_id:
 assert.strictEqual(T.isMainRow({posting: "4", courier: ""}), true);
 assert.strictEqual(T.isMainRow({posting: "DL-0001", courier: "Не назначен"}), false);
 assert.ok(/2 точки · 9 уп/.test(T.loadText(T.courierList()[1], "2026-12-05")), "загрузка дилера — с сервера");
+// автораспределение: вариант «Авто» в выборе курьера и метка «авто»
+const withAuto = T.courierPicker("auto", "", {auto: true}), noAuto = T.courierPicker("rashad", "");
+assert.ok(/value="auto" checked/.test(withAuto) && /<b>Авто<\/b>/.test(withAuto), "«Авто» есть и выбран");
+assert.ok(withAuto.indexOf('value="auto"') < withAuto.indexOf('value="rashad"'), "«Авто» — первым");
+assert.ok(!/value="auto"/.test(noAuto), "без opts.auto — как раньше");
+assert.ok(/class="c-auto-tag"[^>]*>авто</.test(T.autoTag({auto: true, auto_why: "меньше точек на дату"})));
+assert.ok(/меньше точек на дату/.test(T.autoTag({auto: true, auto_why: "меньше точек на дату"})));
 console.log("test-multicourier-ui: ok");

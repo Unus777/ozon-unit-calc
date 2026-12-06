@@ -1039,7 +1039,8 @@ body:has(#sheet:not([hidden])) .c-selbar{opacity:0;pointer-events:none;transform
 .sd-sec{flex-wrap:wrap}
 .sdock .sd-sec>button{flex:1 1 calc(50% - 5px);min-width:0;height:40px;min-height:40px;padding:0 12px;border-radius:12px;font-size:14px;font-weight:650;line-height:1.2}
 .sd-sec>button .ic{flex:0 0 auto;width:18px;height:18px}
-@media(max-width:560px){.sd-sec>button{flex-basis:100%}}
+.sdock .sd-sec>button{min-width:max-content}  /* не помещаются рядом — переносятся на свою строку, текст не обрезается */
+@media(max-width:340px){.sdock .sd-sec>button{min-width:0;flex-basis:100%}}
 .d-facts{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
 .d-facts b{overflow-wrap:anywhere;line-height:1.3}
 .d-facts span{line-height:1.3}
@@ -1100,3 +1101,23 @@ body:has(#sheet:not([hidden])) .c-selbar{opacity:0;pointer-events:none;transform
 .d-bar{align-items:stretch}
 .d-bar .m-btn{height:48px;min-height:48px;border-radius:14px}
 @media(max-width:420px){.d-bar .m-btn{width:48px}}
+
+/* ---------- автораспределение новых заказов ---------- */
+.c-auto{margin-top:14px;animation:c-in .36s var(--ease) both}
+body[data-view="courier"] .m-courier #cTeam>.c-auto,body[data-view="courier"] .m-courier #cTeam>.c-add{margin-top:14px}
+.c-auto-row{display:flex;align-items:center;gap:14px;cursor:pointer;position:relative}
+.c-auto-row .grow{display:grid;gap:3px;min-width:0}
+.c-auto-row .grow b{font-size:15px;font-weight:750;line-height:1.3}
+.c-auto-row .grow span{font-size:12.5px;line-height:1.4;color:var(--mut)}
+.c-auto-row input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.c-sw{position:relative;flex:0 0 auto;width:46px;height:28px;border-radius:99px;background:var(--line2);transition:background .2s var(--ease)}
+.c-sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(12,19,36,.25);transition:transform .2s var(--ease)}
+.c-auto-row input:checked+.c-sw{background:var(--acc)}
+.c-auto-row input:checked+.c-sw::after{transform:translateX(18px)}
+.c-auto-row input:focus-visible+.c-sw{outline:2px solid var(--acc);outline-offset:2px}
+.c-auto-row input:disabled+.c-sw{opacity:.55}
+.c-auto-tag{display:inline-flex;align-items:center;height:18px;margin-left:6px;padding:0 7px;border-radius:99px;background:var(--acc-bg);color:var(--acc);font-size:11px;font-weight:700;line-height:1;vertical-align:2px;letter-spacing:.01em}
+.c-ava-auto{--cc:var(--acc);display:grid;place-items:center}
+.c-ava-auto .ic{width:14px;height:14px}
+.c-opt-auto{--cc:var(--acc)}
+@media(prefers-reduced-motion:reduce){.c-auto{animation:none!important}.c-sw,.c-sw::after{transition:none}}
