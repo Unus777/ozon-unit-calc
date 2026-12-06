@@ -121,7 +121,7 @@ function dlCard(r, n) {
   const d = dealerOf(r), st = dlState(r), cash = dealerCash(r), [area, rest] = addrParts(r.address || "Адрес не указан");
   const flags = dlActive(r) ? dlFlags(r, d) : "";
   const noPrice = d.price == null || d.price === 0;
-  const price = noPrice ? `<span class="d-price miss">${ic("alert", "s")}Сумма за доставку не указана</span>` : `<span class="d-price">Дилер платит <b>${rub(d.price)}</b></span>`;
+  const price = noPrice ? `<span class="d-price miss">${ic("alert", "s")}Сумма за доставку не указана</span>` : `<span class="d-price">Сумма за доставку <b>${rub(d.price)}</b></span>`;
   const pay = ADMIN() && num(r.pay) ? `<span class="d-pay">Курьеру <b>${rub(num(r.pay))}</b></span>` : "";
   const act = dlActive(r) && !isAssigned(r) ? `<button type="button" class="m-btn pri sm" data-dsend="${e(r.posting)}">${ic("send")}Отправить курьеру</button>`
     : cash && r.status === "Доставлен" && !cash.done ? `<button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("cash")}Наличные сданы</button>` : "";
@@ -193,7 +193,7 @@ function openDealer(posting) {
     ADMIN() && live && isAssigned(r) ? `<button type="button" class="m-qa" data-remind="${e(r.posting)}">${ic("bell")}<span>Напомнить</span></button>` : "",
   ].filter(Boolean).join("");
   const factsRaw = [
-    ["Дилер платит", d.price == null || d.price === 0 ? `<span class="d-miss">не указано</span>` : rub(d.price)],
+    ["Сумма за доставку", d.price == null || d.price === 0 ? `<span class="d-miss">не указано</span>` : rub(d.price)],
     ADMIN() ? ["Курьеру", num(r.pay) ? rub(num(r.pay)) : "—"] : null,
     ["Упаковок", e(r.packs || "—")],
     ["Дата", e(dlWhen(r))],
