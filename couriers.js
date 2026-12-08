@@ -502,7 +502,7 @@ function drawTeam() {
   </section>`;
   }).join("")}</div>
   ${CADMIN && AA_ON !== null ? `<section class="m-card c-auto"><label class="c-auto-row"><span class="grow"><b>Автораспределение новых заказов</b>
-    <span>Новый заказ без курьера уходит тому, у кого меньше точек на эту дату. Если дилер попросил курьера — ему.</span></span>
+    <span>Новый заказ без курьера (Ozon или дилерский) уходит тому, кто свободен в этот день, иначе тому, кому по пути. При равенстве — меньше заказов, потом основной курьер.</span></span>
     <input type="checkbox" role="switch" data-aa${AA_ON ? " checked" : ""} aria-label="Автораспределение новых заказов"><i class="c-sw" aria-hidden="true"></i></label></section>` : ""}
   ${CADMIN ? `<form class="m-card c-add" data-cadd><h3>${ic("plus", "s")}Новый курьер</h3><div class="c-addrow"><input name="name" placeholder="Имя, например «Михаил»" maxlength="40" aria-label="Имя курьера" required autocomplete="off"><button class="m-btn pri">${ic("plus", "s")}Добавить</button></div>
     <p class="m-hint">Ссылку курьера видите только вы. «Новая ссылка» отключает старую — прежний телефон перестанет видеть заказы и получать уведомления.</p></form>` : ""}`;

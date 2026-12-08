@@ -20,10 +20,12 @@
  * couriersTest() — сухой прогон (ничего не пишет).
  *
  * Автораспределение новых заказов (свойство AUTO_ASSIGN, по умолчанию "on"; переключатель — «Курьеры» → «Команда»):
- * новый заказ без курьера (Ozon «Новый» с пустым «ID курьера», дилерский «Не назначен») уходит курьеру, которого попросил
- * дилер, иначе тому, у кого меньше точек на эту дату → меньше упаковок → ближе к его точкам / тот же район → основному.
- * Запуск: триггер дилеров (5 мин), загрузка списка менеджером, «Авто» в окне отправки Ozon. Заказы, которые уже ждали
- * курьера до включения, не трогаются. autoAssignTest() — сухой прогон, autoAssignSetup() — необязательное включение.
+ * новый заказ без курьера (Ozon «Новый» с пустым «ID курьера», дилерский «Не назначен») уходит: на дату доставки — тому, кто
+ * в этот день свободен (ближайшему, если свободных несколько), иначе тому, кому «по пути» (его точки на эту дату ближе);
+ * при равенстве — меньше точек → меньше упаковок → просьба дилера → основному. Без даты — меньше открытых заказов → ближе.
+ * Запуск: триггер дилеров (5 мин), загрузка списка менеджером, «Авто» в окне отправки Ozon, создание Ozon-заказа без курьера
+ * (action create и createRow() из Code.gs — так создаёт бот Макса). Заказы, которые уже ждали курьера до включения, не
+ * трогаются. autoAssignTest() — сухой прогон, autoAssignSetup() — необязательное включение.
  */
 
 var MC_MAIN_ID = "rashad";
@@ -227,62 +229,101 @@ function MC_area(address) {
 }
 
 /**
- * Кому отдать новый заказ r. rows — остальные заказы (с вычисленным courier_id), сам r и другие ожидающие — не входят.
- * 1) дилер попросил курьера, и тот есть и включён; 2) меньше точек на дату заказа (или «без даты»); 3) меньше упаковок;
- * 4) ближе к своим точкам на ту же дату (координаты), иначе тот же город / район; 5) основной курьер.
- * Ответ {cid, why: dealer|load|packs|geo|area|main} или null — включённых курьеров нет.
+ * Кому отдать новый заказ r (Ozon или дилерский). rows — остальные заказы (с вычисленным courier_id), сам r и другие
+ * ожидающие — не входят. Считаются активные («Новый», «Согласован») заказы курьера, Ozon и дилерские вместе, без FBS.
+ * Есть дата доставки:
+ *   1) кто-то из включённых курьеров свободен в этот день (0 точек на дату) → ему; свободных несколько → ближайшему
+ *      к адресу (по его открытым точкам на другие дни: координаты, иначе город / район);
+ *   2) иначе «по пути» → тому, чьи точки на эту дату ближе всего к адресу (координаты, иначе тот же город / район);
+ *   3) при равенстве → меньше точек на дату → меньше упаковок → просьба дилера → основной курьер.
+ * Нет даты: меньше открытых заказов (все дни) → ближе к его открытым точкам → меньше упаковок → просьба дилера → основной.
+ * Просьба дилера (meta.want, «X доставит» в столбце E) — только последний tie-break перед основным.
+ * Ответ {cid, why: idle|route|orders|packs|dealer|main} или null — включённых курьеров нет.
  */
 function MC_choose(r, rows, reg) {
   var active = (reg || []).filter(function (c) { return c.active !== false; });
   if (!active.length) return null;
-  if (MC_isDl(r.posting)) {
-    var want = MC_byName(active, MC_dlMeta(r.comment).want);
-    if (want) return {cid: want.id, why: "dealer"};
-  }
-  var load = MC_load(rows, active), date = String(r.date || "").trim();
-  var cand = active.map(function (c) {
-    var l = load[c.id], s = !l ? {stops: 0, packs: 0} : date ? (l.dates[date] || {stops: 0, packs: 0}) : l.nodate;
-    return {c: c, stops: s.stops, packs: s.packs};
+  var date = String(r.date || "").trim();
+  var open = (rows || []).filter(function (o) {
+    return o !== r && MC_isActive(o) && !MC_isFbs(o) && String(o.posting) !== String(r.posting);
   });
-  var keepMin = function (key) {
-    var m = Math.min.apply(null, cand.map(function (x) { return x[key]; }));
-    cand = cand.filter(function (x) { return x[key] === m; });
-  };
-  keepMin("stops");
-  if (cand.length === 1) return {cid: cand[0].c.id, why: "load"};
-  keepMin("packs");
-  if (cand.length === 1) return {cid: cand[0].c.id, why: "packs"};
-  // соседи: активные точки курьера на ту же дату (или тоже без даты)
-  var mates = function (cid) {
-    return (rows || []).filter(function (o) {
-      return o !== r && o.courier_id === cid && MC_isActive(o) && !MC_isFbs(o) && String(o.date || "").trim() === date && String(o.posting) !== String(r.posting);
-    });
-  };
+  var cand = active.map(function (c) {
+    var mine = open.filter(function (o) { return o.courier_id === c.id; });
+    var day = date ? mine.filter(function (o) { return String(o.date || "").trim() === date; }) : mine;
+    return {c: c, mine: mine, day: day, stops: day.length, packs: day.reduce(function (s, o) { return s + MC_packsOf(o.packs); }, 0)};
+  });
+  var why = "";
+  if (date) {
+    var idle = cand.filter(function (x) { return x.stops === 0; });
+    if (idle.length) {  // свободен в этот день; где он бывает — по его открытым точкам на другие дни
+      cand = idle; why = "idle";
+      cand = MC_nearer_(r, cand, function (x) { return x.mine; }).cand;
+    } else {            // по пути: его точки на эту дату
+      cand = MC_nearer_(r, cand, function (x) { return x.day; }).cand;
+      why = cand.length === 1 ? "route" : "";
+    }
+  } else {
+    cand = MC_keepMin_(cand, function (x) { return x.mine.length; });
+    why = cand.length === 1 ? "orders" : "";
+    if (cand.length > 1) {
+      var near = MC_nearer_(r, cand, function (x) { return x.mine; });
+      cand = near.cand;
+      if (near.decided) why = "route";
+    }
+  }
+  if (cand.length > 1) {
+    var n0 = cand.length;
+    cand = MC_keepMin_(cand, function (x) { return x.stops; });
+    if (cand.length === 1 && n0 > 1 && !why) why = "orders";
+  }
+  if (cand.length > 1) {
+    var p0 = cand.length;
+    cand = MC_keepMin_(cand, function (x) { return x.packs; });
+    if (cand.length === 1 && p0 > 1 && !why) why = "packs";
+  }
+  if (cand.length > 1 && MC_isDl(r.posting)) {  // просьба дилера — последний tie-break
+    var want = MC_byName(active, MC_dlMeta(r.comment).want);
+    var hit = want ? cand.filter(function (x) { return x.c.id === want.id; }) : [];
+    if (hit.length === 1) { cand = hit; why = why || "dealer"; }
+  }
+  var main = cand.filter(function (x) { return x.c.main; })[0] || cand[0];
+  return {cid: main.c.id, why: why || "main"};
+}
+function MC_keepMin_(cand, val) {
+  var m = Math.min.apply(null, cand.map(val));
+  return cand.filter(function (x) { return val(x) === m; });
+}
+/**
+ * Ближе к адресу r: по координатам (расстояние до ближайшей точки курьера из stopsFn(x); ближе чем на MC_AA_NEAR_KM —
+ * одинаково), иначе по городу / району в адресе. Сравниваем, только если у каждого кандидата есть с чем сравнивать.
+ * Ответ {cand, decided} — decided: остался один.
+ */
+function MC_nearer_(r, cand, stopsFn) {
+  if (cand.length <= 1) return {cand: cand, decided: false};
   var me = MC_ll(r);
   if (me) {
     cand.forEach(function (x) {
       x.km = Infinity;
-      mates(x.c.id).forEach(function (o) { var p = MC_ll(o); if (p) x.km = Math.min(x.km, MC_km(me, p)); });
+      stopsFn(x).forEach(function (o) { var p = MC_ll(o); if (p) x.km = Math.min(x.km, MC_km(me, p)); });
     });
     if (cand.every(function (x) { return isFinite(x.km); })) {
       var best = Math.min.apply(null, cand.map(function (x) { return x.km; }));
-      cand = cand.filter(function (x) { return x.km - best <= MC_AA_NEAR_KM; });
-      if (cand.length === 1) return {cid: cand[0].c.id, why: "geo"};
+      var near = cand.filter(function (x) { return x.km - best <= MC_AA_NEAR_KM; });
+      return {cand: near, decided: near.length === 1};
     }
   }
   var area = MC_area(r.address);
   if (area) {
-    var hits = cand.filter(function (x) { return mates(x.c.id).some(function (o) { return MC_area(o.address) === area; }); });
-    if (hits.length === 1) return {cid: hits[0].c.id, why: "area"};
-    if (hits.length) cand = hits;
+    var hits = cand.filter(function (x) { return stopsFn(x).some(function (o) { return MC_area(o.address) === area; }); });
+    if (hits.length) return {cand: hits, decided: hits.length === 1};
   }
-  var main = cand.filter(function (x) { return x.c.main; })[0] || cand[0];
-  return {cid: main.c.id, why: "main"};
+  return {cand: cand, decided: false};
 }
 /** Подпись для менеджера: почему этому курьеру */
 function MC_aaWhy(w) {
-  return {dealer: "дилер попросил", load: "меньше точек на дату", packs: "меньше упаковок", geo: "ближе к его точкам",
-    area: "тот же район", main: "основной курьер"}[w] || "автоматически";
+  return {idle: "свободен в этот день", route: "по пути", orders: "меньше заказов", packs: "меньше упаковок",
+    dealer: "дилер попросил", main: "основной курьер",
+    load: "меньше заказов", geo: "ближе к его точкам", area: "тот же район"}[w] || "автоматически";  // load/geo/area — старые записи журнала
 }
 /** Журнал: оставить строки, которые ещё есть; сначала незакрытые, потом свежие; не больше MC_AA_KEEP */
 function MC_aaPrune(log, rows) {
@@ -537,15 +578,25 @@ function MC_rekey_(id) {
   return MC_public(MC_byId(MC_registry_(), c.id), true);
 }
 
+/** Автораспределение при создании? «Авто» в окне отправки — да; курьер не указан совсем — если автораспределение включено (on) */
+function MC_createAuto_(d, on) {
+  if (d.courier_id === "auto") return true;
+  return !MC_cleanId(d.courier_id) && !MC_fixName(d.courier) && !!on;
+}
+
 /* ---------- создание Ozon-заказа (как createRow, но выбранному курьеру) ---------- */
 function MC_create_(d, jwts) {
   if (!d.posting) throw new Error("Нет номера отправления");
   if (MC_isFbs(d)) throw new Error("FBS-склад " + MC_FBS_WH + " курьеру не отправляется");
   var all = MC_read_(), reg = all.reg;
   if (all.rows.some(function (r) { return String(r.posting).trim() === String(d.posting).trim(); })) throw new Error("Заказ " + d.posting + " уже у курьера");
-  var auto = d.courier_id === "auto" ? MC_choose(Object.assign({}, d, {status: "Новый"}), all.rows.filter(function (r) { return !MC_aaKind(r, r._raw); }), reg) : null;
-  if (d.courier_id === "auto" && !auto) throw new Error("Нет включённых курьеров");
-  var c = auto ? MC_byId(reg, auto.cid) : d.courier_id ? MC_byId(reg, MC_cleanId(d.courier_id)) : (d.courier && MC_byName(reg, d.courier)) || MC_main(reg);
+  // «Авто» в окне отправки — всегда автораспределение. Курьер не указан совсем (так создаёт бот Макса) — автораспределение,
+  // если оно включено; выключено — основному курьеру, как раньше. Явный courier_id или имя курьера важнее.
+  var explicitAuto = d.courier_id === "auto";
+  var wantAuto = MC_createAuto_(d, MC_aaOn_());
+  var auto = wantAuto ? MC_choose(Object.assign({}, d, {status: "Новый"}), all.rows.filter(function (r) { return !MC_aaKind(r, r._raw); }), reg) : null;
+  if (explicitAuto && !auto) throw new Error("Нет включённых курьеров");
+  var c = auto ? MC_byId(reg, auto.cid) : (!explicitAuto && d.courier_id) ? MC_byId(reg, MC_cleanId(d.courier_id)) : (d.courier && MC_byName(reg, d.courier)) || MC_main(reg);
   if (!c) throw new Error("Курьер не найден");
   if (c.active === false) throw new Error("Курьер " + c.name + " отключён");
   var row = Object.assign({date: ""}, d, {
@@ -911,7 +962,36 @@ function couriersTest() {
   return info;
 }
 
+/* ---------- прямые вызовы из Code.gs: бот Макса создаёт Ozon-заказы через createRow(), а не через action create ---------- */
+/**
+ * createRow() из Code.gs пишет «Рашад», если курьер не указан, и шлёт пуш в SUBS (Рашад). Бот Макса (MaxBot.gs, тот же проект)
+ * вызывает именно её. Здесь она идёт через MC_create_: без курьера и при включённом автораспределении — выбор как у «Авто»,
+ * метка «авто», пуш выбранному курьеру. Явный курьер — ему. Под блокировкой скрипта (если её ещё нет).
+ */
+var MC_createRowOrig_ = typeof createRow === "function" ? createRow : null;
+if (MC_createRowOrig_) createRow = function (d, jwts) {
+  return MC_withLock_(function () { return MC_create_(d || {}, jwts || {}); });
+};
+/** remind() из Code.gs шлёт пуш в SUBS (Рашад). Если заказ у другого курьера — ему (MC_remind_). */
+var MC_remindOrig_ = typeof remind === "function" ? remind : null;
+if (MC_remindOrig_) remind = function (posting, text, jwts) {
+  var c = null;
+  try {
+    var f = MC_find_(posting);
+    if (f.row && !MC_isFbs(f.row)) c = MC_byId(f.all.reg, f.row.courier_id);
+  } catch (e) { c = null; }
+  if (c && !c.main) return MC_remind_(posting, text);
+  return MC_remindOrig_(posting, text, jwts);
+};
+function MC_withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  var held = false;
+  try { held = typeof lock.hasLock === "function" && lock.hasLock(); } catch (e) { held = false; }
+  if (!held) lock.waitLock(20000);
+  try { return fn(); } finally { if (!held) lock.releaseLock(); }
+}
+
 if (typeof module !== "undefined") module.exports = {MC_fixName: MC_fixName, MC_normalize: MC_normalize, MC_serialize: MC_serialize,
   MC_cidOf: MC_cidOf, MC_isFbs: MC_isFbs, MC_load: MC_load, MC_verError: MC_verError, MC_payCid: MC_payCid, MC_payClean: MC_payClean,
   MC_gen: MC_gen, MC_packsOf: MC_packsOf, MC_public: MC_public, MC_MAIN_ID: MC_MAIN_ID,
-  MC_aaKind: MC_aaKind, MC_choose: MC_choose, MC_area: MC_area, MC_km: MC_km, MC_aaPrune: MC_aaPrune, MC_aaTag: MC_aaTag, MC_aaWhy: MC_aaWhy, MC_AA_KEEP: MC_AA_KEEP};
+  MC_aaKind: MC_aaKind, MC_choose: MC_choose, MC_createAuto_: MC_createAuto_, MC_area: MC_area, MC_km: MC_km, MC_aaPrune: MC_aaPrune, MC_aaTag: MC_aaTag, MC_aaWhy: MC_aaWhy, MC_AA_KEEP: MC_AA_KEEP};
