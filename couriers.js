@@ -57,15 +57,22 @@ function loadText(c, day) {
   const k = loadKey(day), when = !k ? "без даты" : k === todayStr() ? "сегодня" : k === dlDay(1) ? "завтра" : "на " + shortDate(k);
   return l.stops ? `${when}: ${plural(l.stops, "точка", "точки", "точек")}${l.packs ? " · " + l.packs + " уп" : ""}` : `${when}: свободен`;
 }
+function allKnownRows() {
+  const map = {};
+  if (typeof DELIV === "object" && DELIV) Object.values(DELIV).forEach(r => { if (r && r.posting) map[r.posting] = r; });
+  if (Array.isArray(DROWS)) DROWS.forEach(r => { if (r && r.posting && !map[r.posting]) map[r.posting] = r; });
+  return Object.values(map);
+}
 function courierPicker(sel, day, opts = {}) {
   const list = activeCouriers().slice();
   const keep = opts.cur && cById(opts.cur);
   if (keep && keep.active === false) list.push(keep);
+  const rec = opts.rec || null;
   const auto = opts.auto ? `<label class="c-opt c-opt-auto"><input type="radio" name="courier_id" value="auto"${sel === "auto" ? " checked" : ""}>` +
-    `<span class="c-opt-in"><i class="m-ava sm cc c-ava-auto" aria-hidden="true">${ic("spark", "s")}</i><span class="c-opt-t"><b>Авто</b><small>по загрузке на дату</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>` : "";
+    `<span class="c-opt-in"><i class="m-ava sm cc c-ava-auto" aria-hidden="true">${ic("spark", "s")}</i><span class="c-opt-t"><b>Авто</b><small>по маршруту и загрузке</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>` : "";
   return `<div class="c-pick" role="radiogroup" aria-label="Курьер" data-cpick>${auto}${list.map(c => `<label class="c-opt" style="--cc:${e(c.color)}">` +
     `<input type="radio" name="courier_id" value="${e(c.id)}"${c.id === sel ? " checked" : ""}${c.active === false ? " disabled" : ""}>` +
-    `<span class="c-opt-in">${cAva(c)}<span class="c-opt-t"><b>${e(c.name)}${c.id === opts.cur ? ' <small class="c-now">сейчас</small>' : ""}</b><small data-cload="${e(c.id)}">${e(loadText(c, day))}</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>`).join("")}` +
+    `<span class="c-opt-in">${cAva(c)}<span class="c-opt-t"><b>${e(c.name)}${c.id === opts.cur ? ' <small class="c-now">сейчас</small>' : ""}${rec && rec.cid === c.id ? ` <small class="c-rec">${e(rec.label)}</small>` : ""}</b><small data-cload="${e(c.id)}">${e(loadText(c, day))}</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>`).join("")}` +
     `${opts.none ? `<label class="c-opt none"><input type="radio" name="courier_id" value=""${!sel ? " checked" : ""}><span class="c-opt-in">${cAva(null)}<span class="c-opt-t"><b>Без курьера</b><small>снять назначение</small></span><span class="c-opt-ok">${ic("check", "s")}</span></span></label>` : ""}</div>`;
 }
 function refreshLoads(f) {
@@ -159,6 +166,7 @@ function openAssignSheet(postings) {
   const cids = [...new Set(rows.map(r => isAssigned(r) ? cidOf(r) : ""))], cur = cids.length === 1 ? cids[0] : "";
   const dates = [...new Set(rows.map(r => r.date || ""))], day = dates.length === 1 ? dates[0] : "";
   const allDl = rows.every(isDealerRow), one = rows.length === 1 ? rows[0] : null;
+  const rec = one && typeof recommendCourier === "function" ? recommendCourier(one, allKnownRows(), courierList()) : null;
   const names = rows.slice(0, 4).map(r => r.cb || r.posting).join(", ") + (rows.length > 4 ? ` и ещё ${rows.length - 4}` : "");
   $("sheetPanel").innerHTML = `<div class="grab"></div>
 <div class="m-sh-head"><div><div class="m-eyebrow">${ic("swap", "s")}${one ? "Курьер заказа" : "Назначить курьера"}</div>
@@ -166,8 +174,8 @@ function openAssignSheet(postings) {
 <div class="mut">${one ? (cur ? "Сейчас везёт " + e(courierName0(cur)) : "Курьер не назначен") : e(names)}</div></div>
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
 <form class="c-assign" data-assign="${e(postings.join(","))}">
-  <div class="m-fl"><span>Кому${day ? " · загрузка " + e(loadKey(day) === todayStr() ? "на сегодня" : "на " + shortDate(loadKey(day))) : ""}</span>${courierPicker(cur ? (activeCouriers().find(c => c.id !== cur) || {}).id || cur : defaultCid(), day, {cur, none: allDl && !!cur})}</div>
-  <p class="m-hint">${ic("bell", "s")}Новый курьер получит уведомление. У прежнего заказ пропадёт из списка, ему тоже придёт уведомление. Если заказ уже кто-то поменял, назначение не пройдёт и мы покажем, у кого он.</p>
+  <div class="m-fl"><span>Кому${day ? " · загрузка " + e(loadKey(day) === todayStr() ? "на сегодня" : "на " + shortDate(loadKey(day))) : ""}</span>${courierPicker(cur ? (activeCouriers().find(c => c.id !== cur) || {}).id || cur : (rec ? rec.cid : defaultCid()), day, {cur, rec, none: allDl && !!cur})}</div>
+  <p class="m-hint">${ic("bell", "s")}Новый курьер получит уведомление о новом заказе. У прежнего заказ пропадёт из списка. Выбор менеджера фиксируется и автораспределением не переносится.</p>
   <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Отмена</button><button class="f1 m-go">${ic("send")}Назначить</button></div>
 </form>`;
   sheetShow();
@@ -213,15 +221,96 @@ document.addEventListener("submit", async ev => {
     toast(isOldScript(err) ? "Скрипт таблицы ещё старый — установите Couriers.gs, чтобы назначать курьеров" : err.message, true);
   }
 });
-// Метка «авто»: курьера выбрало автораспределение (видит только менеджер)
+// Метка «авто» / «вручную»: как был назначен курьер (видит только менеджер)
 const autoTag = d => ` <small class="c-auto-tag" title="Назначен автоматически${d.auto_why ? ": " + e(d.auto_why) : ""}">авто</small>`;
+const manualTag = () => ` <small class="c-lock-tag" title="Закреплён менеджером — автораспределение не перенесёт">${ic("lock", "s")}вручную</small>`;
 // Строка «Курьер» в карточке заказа
 function courierRowHtml(d) {
   if (!d || !ADMIN() || !SCRIPT_URL || !manyCouriers()) return "";
-  const c = isAssigned(d) ? cById(cidOf(d)) : null, live = isLiveRow(d);
-  return `<div class="c-row" style="--cc:${e(c ? c.color : "#94A3B8")}">${cAva(c)}<div class="grow"><span>${live ? "Везёт" : d.status === "Доставлен" ? "Доставил" : "Курьер"}</span><b>${e(c ? c.name : "Не назначен")}${c && d.auto ? autoTag(d) : ""}</b></div>` +
+  const c = isAssigned(d) ? cById(cidOf(d)) : null, live = isLiveRow(d), tr = live ? transferOf(d) : null;
+  return `<div class="c-row" style="--cc:${e(c ? c.color : "#94A3B8")}">${cAva(c)}<div class="grow"><span>${live ? "Везёт" : d.status === "Доставлен" ? "Доставил" : "Курьер"}</span><b>${e(c ? c.name : "Не назначен")}${c && d.auto ? autoTag(d) : c && d.manual ? manualTag() : ""}</b>${tr ? `<small class="c-tr-note">${ic("swap", "s")}просит передать: ${e(tr.reason)}${tr.note ? " — " + e(tr.note) : ""}</small>` : ""}</div>` +
     `${live && !fbsRow(d) ? `<button type="button" class="m-btn tint sm" data-reassign="${e(d.posting)}">${ic("swap", "s")}Сменить</button>` : ""}</div>`;
 }
+
+// ---------- Запросы курьеров на передачу заказа ----------
+function transferRequests(scope = "all") {
+  if (!canAssign()) return [];
+  const rows = scope === "dl" ? (Array.isArray(DROWS) ? DROWS : [])
+    : scope === "oz" ? Object.values(DELIV || {}).filter(r => r && !isDealerRow(r))
+    : allKnownRows();
+  return rows.filter(r => r && isLiveRow(r) && !fbsRow(r) && isAssigned(r) && !!transferOf(r));
+}
+function transferCardHtml(r) {
+  const tr = transferOf(r), curC = cById(cidOf(r)), others = activeCouriers().filter(c => c.id !== (curC && curC.id));
+  const [area, rest] = addrParts(r.address || "Адрес не указан");
+  const isDl = isDealerRow(r);
+  const passBtn = others.length === 1
+    ? `<button type="button" class="m-btn pri sm" data-tr-pass="${e(r.posting)}" data-to="${e(others[0].id)}">${ic("send", "s")}Передать ${e(courierDat(others[0].name))}</button>`
+    : others.length > 1 ? `<button type="button" class="m-btn pri sm" data-reassign="${e(r.posting)}">${ic("swap", "s")}Выбрать курьера</button>` : "";
+  const rateBtn = ADMIN() ? `<button type="button" class="m-btn tint sm" data-tr-rate="${e(r.posting)}">${ic("cash", "s")}Ставка…</button>` : "";
+  return `<article class="o-card rt-card">
+    <header class="o-card-h">${isDl ? '<span class="src dl">Дилер</span>' : ""}<span class="o-cb">${e(r.cb || r.posting)}</span><span class="o-pill amber">${ic("swap", "s")}Запрос от ${e(curC ? courierGen(curC.name) : "курьера")}</span>${tr.at ? `<span class="o-when">${ic("clock", "s")}${e(tr.at)}</span>` : ""}</header>
+    <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
+    <div class="o-meta"><span>${ic("box", "s")}${e(r.packs || "—")}</span>${ADMIN() && num(r.pay) ? `<span>${ic("cash", "s")}Ставка: ${rub(num(r.pay))}</span>` : ""}</div>
+    <p class="rt-note">${ic("alert", "s")}<b>${e(tr.reason)}</b>${tr.note ? " — " + e(tr.note) : ""}</p>
+    <div class="o-act rt-act">${passBtn}${rateBtn}<button type="button" class="m-btn ghost danger sm" data-tr-decline="${e(r.posting)}">${ic("x", "s")}Отклонить</button></div>
+  </article>`;
+}
+function transferSection(scope = "all") {
+  const list = transferRequests(scope);
+  if (!list.length) return "";
+  return `<section class="o-sec s-tr"><h2 class="o-sh">${ic("swap", "s")}<span>Запросы курьеров на передачу</span><em>${list.length}</em></h2><div class="o-cards">${list.map(transferCardHtml).join("")}</div></section>`;
+}
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest && ev.target.closest("[data-tr-pass], [data-tr-rate], [data-tr-decline]");
+  if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const posting = b.dataset.trPass || b.dataset.trRate || b.dataset.trDecline;
+  const r = rowOf(posting);
+  if (!r) return;
+  if (b.dataset.trPass) {
+    const toCid = b.dataset.to, toName = courierName0(toCid);
+    if (!confirm(`Одобрить передачу ${r.cb || posting} ${courierDat(toName)}?\n\n${toName} сразу получит уведомление о новом заказе.`)) return;
+    b.disabled = true;
+    try {
+      const out = await sheetApi({action: "assign", key: ADMIN() || DKEY(), postings: [posting], courier_id: toCid, expect: expectOf([posting]), data: {}});
+      (out.rows || []).forEach(applyRow);
+      if ((out.errors || []).length) throw new Error(out.errors[0].error);
+      toast(`Передано ${courierDat(toName)}${out.pushed ? " · уведомление ушло" : ""} ✓`);
+      redrawLists();
+      if (document.body.dataset.view === "courier") drawCourier();
+      if (typeof dealerBadge === "function") dealerBadge();
+    } catch (err) { toast(err.message, true); b.disabled = false; }
+    return;
+  }
+  if (b.dataset.trRate) {
+    const curPay = Math.round(num(r.delivery) || num(r.pay) || 0);
+    const val = prompt(`Новая ставка за доставку ${r.cb || posting}, ₽ (сейчас ${curPay} ₽).\nЗаказ останется у ${courierGen(rowCourierName(r))}, курьер получит уведомление:`, curPay ? String(curPay) : "");
+    if (val === null) return;
+    const clean = String(val).replace(/\D/g, "");
+    if (!clean) { toast("Укажите сумму в рублях", true); return; }
+    b.disabled = true;
+    try {
+      const out = await sheetApi({action: "transfer_resolve", key: ADMIN(), posting, data: {decision: "rate", delivery: clean}});
+      if (out && out.row) applyRow(out.row);
+      toast(`Ставка обновлена: ${rub(clean)} ✓`);
+      redrawLists();
+      if (document.body.dataset.view === "courier") drawCourier();
+    } catch (err) { toast(isOldScript(err) ? "Обновите Couriers.gs в таблице" : err.message, true); b.disabled = false; }
+    return;
+  }
+  if (b.dataset.trDecline) {
+    if (!confirm(`Отклонить запрос на передачу ${r.cb || posting}? Заказ останется у ${courierGen(rowCourierName(r))}.`)) return;
+    b.disabled = true;
+    try {
+      const out = await sheetApi({action: "transfer_resolve", key: ADMIN() || DKEY(), posting, data: {decision: "decline"}});
+      if (out && out.row) applyRow(out.row);
+      toast("Запрос отклонён ✓");
+      redrawLists();
+      if (document.body.dataset.view === "courier") drawCourier();
+    } catch (err) { toast(isOldScript(err) ? "Обновите Couriers.gs в таблице" : err.message, true); b.disabled = false; }
+  }
+});
 
 // ---------- раздел «Курьеры» ----------
 const CTABS = [["now", "Сейчас", "truck"], ["pay", "Выплаты", "cash"], ["arch", "Архив", "orders"], ["team", "Команда", "team"]];
@@ -237,7 +326,7 @@ function drawCourier() {
   }
   if ($("cTabs")) $("cTabs").innerHTML = `<div class="c-tabs" role="tablist" aria-label="Курьеры">${CTABS.map(([k, t, i]) => `<button type="button" role="tab" data-ctab="${k}" aria-selected="${CTAB === k}">${ic(i, "s")}${t}</button>`).join("")}</div>`;
   [["now", "rashadCard"], ["pay", "report"], ["arch", "cArch"], ["team", "cTeam"]].forEach(([k, id]) => { if ($(id)) $(id).hidden = CTAB !== k; });
-  if (CTAB === "now") el.innerHTML = nowHtml();
+  if (CTAB === "now") el.innerHTML = transferSection("all") + nowHtml();
   if (CTAB === "pay") drawReport();
   if (CTAB === "arch") drawArchive();
   if (CTAB === "team") drawTeam();
@@ -502,7 +591,7 @@ function drawTeam() {
   </section>`;
   }).join("")}</div>
   ${CADMIN && AA_ON !== null ? `<section class="m-card c-auto"><label class="c-auto-row"><span class="grow"><b>Автораспределение новых заказов</b>
-    <span>Новый заказ без курьера (Ozon или дилерский) уходит тому, кто свободен в этот день, иначе тому, кому по пути. При равенстве — меньше заказов, потом основной курьер.</span></span>
+    <span>Новый заказ без курьера (Ozon или дилерский) уходит тому, кому по пути, иначе свободному на дату. Ручной выбор менеджера в программе или таблице дилеров фиксируется и не переназначается.</span></span>
     <input type="checkbox" role="switch" data-aa${AA_ON ? " checked" : ""} aria-label="Автораспределение новых заказов"><i class="c-sw" aria-hidden="true"></i></label></section>` : ""}
   ${CADMIN ? `<form class="m-card c-add" data-cadd><h3>${ic("plus", "s")}Новый курьер</h3><div class="c-addrow"><input name="name" placeholder="Имя, например «Михаил»" maxlength="40" aria-label="Имя курьера" required autocomplete="off"><button class="m-btn pri">${ic("plus", "s")}Добавить</button></div>
     <p class="m-hint">Ссылку курьера видите только вы. «Новая ссылка» отключает старую — прежний телефон перестанет видеть заказы и получать уведомления.</p></form>` : ""}`;

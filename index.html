@@ -53,7 +53,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
 <link rel="stylesheet" href="style.css?v=51">
-<link rel="stylesheet" href="manager.css?v=10">
+<link rel="stylesheet" href="manager.css?v=11">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -163,6 +163,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
     <div class="d-bar">
       <form class="m-search d-search" role="search" onsubmit="return false"><span data-ic="search"></span>
         <input id="dFind" type="search" placeholder="ЦБ, адрес, телефон, курьер" aria-label="Найти заказ дилера" autocomplete="off"></form>
+      <button type="button" class="m-btn pri sm" data-dnew title="Создать новый заказ дилера прямо в программе" aria-label="Новый заказ дилера"><span data-ic="plus"></span>Новый заказ</button>
       <button type="button" class="m-btn ghost sm" data-dsync title="Сверить с таблицей дилеров сейчас" aria-label="Сверить с таблицей дилеров"><span data-ic="refresh"></span>Сверить с таблицей</button>
     </div>
     <div class="m-chips d-filters" id="dFilters" role="tablist" aria-label="Фильтр заказов дилеров"></div>
@@ -223,13 +224,13 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=47"></script>
+<script src="config.js?v=48"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=5"></script>
-<script src="couriers.js?v=3"></script>
+<script src="dealers.js?v=6"></script>
+<script src="couriers.js?v=4"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -927,7 +928,8 @@ function drawOrders(anim) {
   let html = "";
   if (OTAB === "today") {
     const work = b.today.work.slice().sort(([a], [c]) => flowOf(c).cur - flowOf(a).cur);
-    html = retSection() + sec("s-work", "truck", "В работе", work)
+    const trSec = typeof transferSection === "function" ? transferSection("oz") : "";
+    html = trSec + retSection() + sec("s-work", "truck", "В работе", work)
       + sec("s-done", "checkc", "Доставлено сегодня", b.today.done.sort(([, , a], [, , c]) => String(c.day).localeCompare(String(a.day))))
       + (b.today.cancel.length ? `<details class="o-sec s-cancel"${SHOW_CANCEL ? " open" : ""}><summary class="o-sh">${ic("x", "s")}<span>Отменено сегодня</span><em>${b.today.cancel.length}</em>${ic("chev", "s m-chev")}</summary>${cards(b.today.cancel)}</details>` : "");
     if (!work.length && !b.today.done.length && !b.today.cancel.length && !retLists().all.length)
@@ -985,7 +987,9 @@ function drawOwnerDash(b) {
     const total = all.length, pct = total ? t.done.length / total : 0;
     const late = t.work.filter(x => x[2].late).length, notAcc = t.work.filter(([p]) => !isAccepted(DELIV[p.posting_number])).length;
     const ozLate = (ORDERS || []).filter(p => !isFbs(p) && ozState(p) === "late").length;
+    const trCnt = typeof transferRequests === "function" ? transferRequests("all").length : 0;
     const attn = [
+      trCnt && ["today", `${plural(trCnt, "запрос курьера", "запроса курьеров", "запросов курьеров")} на передачу заказа`, "amber"],
       b.fresh.send.length && ["fresh", `${plural(b.fresh.send.length, "новый заказ ждёт", "новых заказа ждут", "новых заказов ждут")} отправки`, "amber"],
       b.fresh.nodate.length && ["fresh", `${plural(b.fresh.nodate.length, "заказ", "заказа", "заказов")} у курьера без даты`, "amber"],
       late && ["today", `${plural(late, "заказ", "заказа", "заказов")} с прошедшей датой`, "red"],
@@ -1128,7 +1132,7 @@ function openSendSheet(posting, rep) {
 ${old ? `<div class="o-replnote">${ic("swap", "s")}<span>После отправки заказ <b>${e(old.cb || rep.old)}</b> (${e(addrParts(old.address)[0])}) станет «Отменён», курьеру придёт уведомление.</span></div>` : ""}
 <form class="send m-send" data-send="${e(posting)}"${old ? ` data-replold="${e(rep.old)}"` : ""}>
   <label class="m-cbfield"><span>Номер ЦБ из 1С</span><span class="pref">ЦБ-<input name="cb" placeholder="970" value="${e(oCb)}" aria-label="Номер ЦБ" inputmode="numeric" autocomplete="off" required></span></label>
-  ${manyCouriers() ? `<div class="m-fl"><span>Кто повезёт</span>${courierPicker(old ? cidOf(old) : AA_ON && CF === "all" ? "auto" : defaultCid(), oDate, {auto: !old && AA_ON === true})}</div>` : ""}
+  ${manyCouriers() ? `<div class="m-fl"><span>Кто повезёт</span>${courierPicker(old ? cidOf(old) : AA_ON && CF === "all" ? "auto" : defaultCid(), oDate, {auto: !old && AA_ON === true, rec: typeof recommendCourier === "function" && typeof allKnownRows === "function" ? recommendCourier({posting, address: a.address_tail || a.city || "", lat: a.latitude, lon: a.longitude, date: oDate}, allKnownRows(), courierList()) : null})}</div>` : ""}
   <div class="m-pay"><div class="m-pay-h"><span>Оплата курьеру</span><b id="sendTotal">${rub(dlv + lift)}</b></div>
     <div class="g2"><label><span>Доставка, ₽<i class="o-oz${dlv ? "" : " off"}">из Ozon</i></span><input name="delivery_pay" inputmode="numeric" value="" placeholder="${dlv}" data-oz="${dlv}"></label>
     <label><span>Подъём, ₽<i class="o-oz${lift ? "" : " off"}">из Ozon</i></span><input name="lift_pay" inputmode="numeric" value="" placeholder="${lift}" data-oz="${lift}"></label></div>

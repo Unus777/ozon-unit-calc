@@ -172,7 +172,8 @@ function drawDealers(anim) {
   const empty = `<div class="m-empty"><div class="m-empty-ic">${ic("checkc")}</div><b>${q ? "Ничего не нашли" : "Здесь пусто"}</b><p>${q ? "Проверьте ЦБ, адрес или телефон." : "Других заказов в этом фильтре нет."}</p></div>`;
   const warn = DL_LAST && DL_LAST.error === "edit" ? `<div class="m-banner d-warn" role="alert">${ic("alert")}<span><b>Скрипт не может писать в таблицу дилеров.</b> Импорт и отметки «доставил» встанут, пока владелец таблицы не даст аккаунту скрипта доступ «Редактор».</span></div>` : "";
   const ro = DL_LAST && DL_LAST.ro && !warn ? `<div class="m-banner d-ro" role="status">${ic("key")}<span><b>Таблица дилеров — только чтение.</b> Заказы подтягиваются, курьеров можно назначать. «Доставит/доставил» впишем в таблицу, когда у аккаунта скрипта появятся права редактора.</span></div>` : "";
-  box.innerHTML = warn + ro + courierBar("dl") + (list.length ? `<div class="o-cards${anim && !REDUCED() ? " d-anim" : ""}">${list.map(dlCard).join("")}</div>` : empty);
+  const trSec = typeof transferSection === "function" ? transferSection("dl") : "";
+  box.innerHTML = warn + ro + trSec + courierBar("dl") + (list.length ? `<div class="o-cards${anim && !REDUCED() ? " d-anim" : ""}">${list.map(dlCard).join("")}</div>` : empty);
   const st = $("dSync");
   if (st) st.textContent = `${plural(DROWS.length, "заказ", "заказа", "заказов")} · обновлено ${new Date().toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"})}`;
   selPaint();
@@ -208,8 +209,9 @@ function openDealer(posting) {
     cash && r.status === "Доставлен" ? `<button type="button" class="m-btn ${cash.done ? "ghost" : "ok"} sm" data-dcash="${e(r.posting)}" data-undo="${cash.done ? 1 : ""}">${ic("cash")}${cash.done ? "Наличные не сданы" : "Наличные сданы"}</button>` : "",
     live ? `<button type="button" class="m-btn ghost danger sm" data-dstatus="Отменён" data-p="${e(r.posting)}">${ic("x")}Отменить</button>` : "",
   ].filter(Boolean).join("");
+  const rec = live && typeof recommendCourier === "function" && typeof allKnownRows === "function" ? recommendCourier(r, allKnownRows(), courierList()) : null;
   const form = live ? `<form class="d-form" data-dform="${e(r.posting)}">
-  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}${isAssigned(r) && r.auto && typeof autoTag === "function" ? autoTag(r) : ""}</span>${courierPicker(sel, r.date, {cur: curId})}</div>
+  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}${isAssigned(r) && r.auto && typeof autoTag === "function" ? autoTag(r) : isAssigned(r) && r.manual && typeof manualTag === "function" ? manualTag() : ""}</span>${courierPicker(sel, r.date, {cur: curId, rec})}</div>
   <div class="d-row2">${ADMIN() ? `<label class="d-f"><span>Цена курьеру, ₽</span><input name="delivery" inputmode="numeric" autocomplete="off" value="${num(r.delivery) || ""}" placeholder="${d.price ? Math.round(d.price) : "2500"}"></label>` : ""}
   <label class="d-f"><span>Дата доставки</span><input type="date" name="date" value="${dlIso(r.date)}"></label></div>
   <div class="sdock sd-col"><div class="sd-row"><button type="button" class="soft" data-close>Закрыть</button><button class="f1 m-go">${ic("send")}${isAssigned(r) ? "Сохранить" : "Отправить курьеру"}</button></div>${more ? `<div class="sd-sec">${more}</div>` : ""}</div>
@@ -291,8 +293,95 @@ async function dlSync(btn) {
   try {
     const s = await sheetApi({action: "dealer_sync", key: DKEY()});
     await loadDealers(true);
-    toast(s && (s.added || s.updated) ? `Из таблицы: новых ${s.added || 0}, изменено ${s.updated || 0}` : "Таблица дилеров сверена ✓");
+    toast(s && (s.added || s.updated || s.reassigned) ? `Из таблицы: новых ${s.added || 0}, изменено ${(s.updated || 0) + (s.reassigned || 0)}` : "Таблица дилеров сверена ✓");
   } catch (err) { toast(isOldScript(err) ? "Скрипт таблицы ещё не обновлён — установите Dealers.gs" : err.message, true); }
+}
+
+// ---------- создание заказа дилера прямо в программе (с записью в Google Таблицу дилеров) ----------
+function openNewDealerSheet() {
+  const iso = off => { const d = new Date(Date.now() + off * 864e5); return new Intl.DateTimeFormat("en-CA", {timeZone: "Europe/Moscow"}).format(d); };
+  const t0 = iso(0), t1 = iso(1);
+  const autoDef = manyCouriers() && (AA_ON === true || DEALER_MODE());
+  $("sheetPanel").innerHTML = `<div class="grab"></div>
+<div class="m-sh-head"><div><div class="m-eyebrow"><span class="src dl">Дилер</span>Новый заказ</div>
+<h2>Создать доставку</h2><div class="mut">Строка запишется в таблицу дилеров и сразу уйдёт курьеру</div></div>
+<button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
+<form class="d-form" data-dcreate>
+  <details class="m-more-f"><summary>${ic("note", "s")}Вставить текстом из WhatsApp / Telegram${ic("chev", "s m-chev")}</summary>
+    <label><textarea name="raw_paste" rows="3" placeholder="Вставьте сообщение от дилера — адрес, телефон, дата, упаковки и наличные заполнятся сами"></textarea></label>
+    <button type="button" class="m-btn tint sm" data-dparse>${ic("spark", "s")}Заполнить поля из текста</button>
+  </details>
+  <div class="d-row2">
+    <label class="d-f"><span>Номер ЦБ / заказа</span><input name="cb" placeholder="ЦБ-1056" autocomplete="off"></label>
+    <label class="d-f"><span>Упаковок</span><input name="packs" placeholder="14 уп" autocomplete="off"></label>
+  </div>
+  <label class="d-f"><span>Адрес доставки</span><textarea name="address" rows="2" placeholder="г. Химки, ул. Молодёжная, 18" required></textarea></label>
+  <div class="d-row2">
+    <label class="d-f"><span>Телефон клиента</span><input name="phone" type="tel" inputmode="tel" placeholder="+7 900 000-00-00" autocomplete="off"></label>
+    <label class="d-f"><span>Сумма за доставку, ₽</span><input name="price" inputmode="numeric" placeholder="3500" autocomplete="off"></label>
+  </div>
+  <div class="d-row2">
+    ${ADMIN() ? `<label class="d-f"><span>Оплата курьеру, ₽</span><input name="delivery" inputmode="numeric" placeholder="2800" autocomplete="off"></label>` : ""}
+    <label class="d-f"><span>Взять наличными, ₽</span><input name="cash" inputmode="numeric" placeholder="0 (если не нужно)" autocomplete="off"></label>
+  </div>
+  <div class="m-fl"><span>Когда везти</span>
+    <div class="m-seg" role="group" aria-label="День доставки">
+      <button type="button" data-day="${t0}" aria-pressed="true">Сегодня</button><button type="button" data-day="${t1}" aria-pressed="false">Завтра</button>
+      <input name="date" type="date" value="${t0}" aria-label="Дата доставки"></div>
+    <span class="slots">${DELIVERY_SLOTS.map(x => `<button type="button" data-slot="${x}" aria-pressed="false">${slotLabel(x)}</button>`).join("")}</span>
+    <input name="time" placeholder="или своё время, например: до обеда" maxlength="100" aria-label="Время доставки"></div>
+  ${manyCouriers() ? `<div class="d-f"><span>Кому передать</span><div data-dcpick>${courierPicker(autoDef ? "auto" : defaultCid(), t0, {auto: true, none: true})}</div></div>` : ""}
+  <details class="m-more-f"><summary>${ic("note", "s")}Разгрузка, прораб и комментарий${ic("chev", "s m-chev")}</summary>
+    <label>Разгрузка<input name="unload" placeholder="Нет / Лифт, эт. 5 / Лестница" maxlength="80"></label>
+    <label>Телефон прораба<input name="foreman" type="tel" placeholder="+7 900 000-00-00" maxlength="30"></label>
+    <label>Комментарий курьеру<textarea name="note" rows="2" maxlength="1000" placeholder="Подъезд, пропуск, особенности"></textarea></label>
+  </details>
+  <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Отмена</button><button class="f1 m-go">${ic("send")}Создать и отправить</button></div>
+</form>`;
+  sheetShow();
+  setTimeout(() => $("sheetPanel").querySelector("input[name=cb]")?.focus({preventScroll: true}), 320);
+}
+function refreshDealerCreateRec(f) {
+  if (!f || !f.querySelector("[data-dcpick]") || typeof recommendCourier !== "function" || typeof allKnownRows !== "function") return;
+  const sel = (f.querySelector("input[name=courier_id]:checked") || {}).value;
+  const date = f.elements.date ? f.elements.date.value : "";
+  const address = f.elements.address ? f.elements.address.value.trim() : "";
+  const rec = address ? recommendCourier({address, date: dlFromIso(date)}, allKnownRows(), courierList()) : null;
+  f.querySelector("[data-dcpick]").innerHTML = courierPicker(sel !== undefined ? sel : "auto", date, {auto: true, none: true, rec});
+}
+async function dlCreateSubmit(f) {
+  const address = (f.elements.address.value || "").trim();
+  if (!address) { toast("Укажите адрес доставки", true); f.elements.address.focus(); return; }
+  const pick = f.querySelector("input[name=courier_id]:checked");
+  const cid = pick ? pick.value : (manyCouriers() ? "auto" : mainCid());
+  const data = {
+    cb: (f.elements.cb.value || "").trim(),
+    packs: (f.elements.packs.value || "").trim(),
+    address,
+    phone: (f.elements.phone.value || "").trim(),
+    price: (f.elements.price.value || "").replace(/\D/g, ""),
+    cash: (f.elements.cash.value || "").replace(/\D/g, ""),
+    date: dlFromIso(f.elements.date.value),
+    time: (f.elements.time.value || "").trim(),
+    unload: f.elements.unload ? f.elements.unload.value.trim() : "",
+    foreman: f.elements.foreman ? f.elements.foreman.value.trim() : "",
+    note: f.elements.note ? f.elements.note.value.trim() : "",
+    courier_id: cid,
+  };
+  if (ADMIN() && f.elements.delivery && f.elements.delivery.value.trim()) data.delivery = f.elements.delivery.value.replace(/\D/g, "");
+  const btn = f.querySelector(".m-go"), label = btn.innerHTML;
+  btn.disabled = true; btn.textContent = "Создаю…";
+  try {
+    const out = await sheetApi({action: "dealer_create", key: DKEY(), data});
+    const row = out && out.row ? out.row : out;
+    if (row && row.posting) dlPut(row);
+    closeSheet();
+    const who = row && isAssigned(row) ? ` → ${rowCourierName(row)}` : "";
+    toast(`Заказ ${row && row.cb || ""} создан${who}${out && out.pushed ? " · пуш ушёл" : ""}${out && out.sheet_written === false ? " (таблица только чтение)" : ""} ✓`);
+  } catch (err) {
+    btn.disabled = false; btn.innerHTML = label;
+    toast(isOldScript(err) ? "Обновите Dealers.gs в скрипте таблицы" : err.message, true);
+  }
 }
 
 function enterDealerMode() {
@@ -305,7 +394,7 @@ function enterDealerMode() {
 }
 
 document.addEventListener("click", ev => {
-  const t = ev.target.closest && ev.target.closest("[data-dfilter],[data-dsend],[data-dcash],[data-dstatus],[data-dcard],[data-dreload],[data-dsync],[data-dlogout]");
+  const t = ev.target.closest && ev.target.closest("[data-dfilter],[data-dsend],[data-dcash],[data-dstatus],[data-dcard],[data-dreload],[data-dsync],[data-dlogout],[data-dnew],[data-dparse]");
   if (!t) return;
   if (t.dataset.dfilter) { DL_FILTER = t.dataset.dfilter; drawDealers(true); return; }
   if (t.dataset.dsend) { ev.stopPropagation(); openDealer(t.dataset.dsend); setTimeout(() => document.querySelector(".d-form .m-go")?.scrollIntoView({block: "nearest", behavior: REDUCED() ? "auto" : "smooth"}), 320); return; }
@@ -313,6 +402,22 @@ document.addEventListener("click", ev => {
   if (t.dataset.dstatus) { dlStatus(t.dataset.p, t.dataset.dstatus, t); return; }
   if (t.hasAttribute("data-dreload")) { loadDealers(); return; }
   if (t.hasAttribute("data-dsync")) { busyBtn(t, () => dlSync(t)); return; }
+  if (t.hasAttribute("data-dnew")) { openNewDealerSheet(); return; }
+  if (t.hasAttribute("data-dparse")) {
+    const f = t.closest("form");
+    const parsed = typeof parseDealerChatText === "function" ? parseDealerChatText(f.elements.raw_paste.value) : {};
+    if (parsed.cb) f.elements.cb.value = parsed.cb;
+    if (parsed.packs) f.elements.packs.value = parsed.packs;
+    if (parsed.address) f.elements.address.value = parsed.address;
+    if (parsed.phone) f.elements.phone.value = parsed.phone;
+    if (parsed.foreman && f.elements.foreman) f.elements.foreman.value = parsed.foreman;
+    if (parsed.date) { f.elements.date.value = parsed.date; f.querySelectorAll("[data-day]").forEach(b => b.setAttribute("aria-pressed", b.dataset.day === parsed.date)); }
+    if (parsed.time) f.elements.time.value = parsed.time;
+    if (parsed.cash) f.elements.cash.value = parsed.cash;
+    refreshDealerCreateRec(f);
+    toast(Object.keys(parsed).length ? "Поля заполнены из текста ✓" : "Не удалось распознать поля — проверьте текст", !Object.keys(parsed).length);
+    return;
+  }
   if (t.hasAttribute("data-dlogout")) { if (confirm("Выйти из раздела «Дилеры» на этом устройстве?")) { store.del("dlv_dealer"); location.reload(); } return; }
   if (t.dataset.dcard && !ev.target.closest("a,button:not([data-dcard])")) openDealer(t.dataset.dcard);
 });
@@ -321,13 +426,15 @@ document.addEventListener("keydown", ev => {
   if (c && (ev.key === "Enter" || ev.key === " ") && ev.target === c) { ev.preventDefault(); openDealer(c.dataset.dcard); }
 });
 document.addEventListener("submit", ev => {
-  const f = ev.target.closest && ev.target.closest("form[data-dform]");
+  const f = ev.target.closest && ev.target.closest("form[data-dform], form[data-dcreate]");
   if (!f) return;
   ev.preventDefault(); ev.stopPropagation();
-  dlSubmit(f);
+  if (f.hasAttribute("data-dcreate")) dlCreateSubmit(f); else dlSubmit(f);
 }, true);
 document.addEventListener("input", ev => {
   if (ev.target.id === "dFind") { DL_FIND = ev.target.value; drawDealers(); }
+  const fc = ev.target.closest && ev.target.closest("form[data-dcreate]");
+  if (fc && (ev.target.name === "address" || ev.target.name === "date")) refreshDealerCreateRec(fc);
 });
 // пока раздел открыт — подтягиваем изменения раз в минуту (таблицу дилеров скрипт сверяет каждые 5 минут)
 setInterval(() => { if (!document.hidden && document.body.dataset.view === "dealers" && DKEY()) loadDealers(true); }, 60e3);

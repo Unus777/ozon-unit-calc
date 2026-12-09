@@ -116,7 +116,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=47"></script>
+<script src="config.js?v=48"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -239,6 +239,8 @@ function card(r, next, n) {
   const agreeRow = done ? "" : a
     ? `<div class="agree">${ic("checkc")}<span class="tx">Согласовано с ${e(a.who)}ом<small>${a.slot ? "интервал " + e(slotLabel(a.slot)) + " · " : ""}${e(a.day === todayStr().slice(0, 5) ? "сегодня в " + a.time : a.day + " в " + a.time)}${ozMark(r)}</small></span></div>`
     : `<div class="agree no"><span class="dot a"></span>Не согласовано<small>до выезда</small></div>`;
+  const tr = done ? null : transferOf(r);
+  const transferRow = tr ? `<div class="agree no">${ic("swap")}<span class="tx">Запрос на передачу: ${e(tr.reason)}${tr.note ? " — " + e(tr.note) : ""}<small>ждём решения менеджера</small></span><button type="button" class="soft" style="min-height:32px;height:32px;padding:0 10px;font-size:13px" data-transfer-cancel="${e(r.posting)}">Отменить</button></div>` : "";
   const calls = [foreman ? `<a class="btn ghost btn-call" href="tel:${e(foreman)}" aria-label="Позвонить прорабу">${ic("user")}Прорабу</a>` : "",
     tel ? `<a class="btn ghost btn-call" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}Клиенту</a>` : ""].filter(Boolean);
   return `<div class="card order open pt${next && !done ? " is-next" : ""}${r.posting === FOCUS ? " hl" : ""}" data-posting="${e(r.posting)}">
@@ -247,6 +249,7 @@ function card(r, next, n) {
 ${cashBlock(r)}
 ${stepsHtml(r)}
 ${agreeRow}
+${transferRow}
 <div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
 <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
 ${noteBlock(r.comment, "note")}
@@ -254,7 +257,8 @@ ${done ? `<div class="done-line">${ic("checkc")}Доставлен${r.delivered_
 ${calls.join("")}
 <button type="button" class="${a ? "soft" : "tint"} full btn-agree" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить согласование" : "Согласовал доставку"}</button>
 <a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>
-<button type="button" class="ok btn-done" data-done="${e(r.posting)}">${ic("check")}Доставлено</button></div>`}
+<button type="button" class="ok btn-done" data-done="${e(r.posting)}">${ic("check")}Доставлено</button>
+${isReturnRow(r) ? "" : `<button type="button" class="ghost full" data-transfer="${e(r.posting)}">${ic("swap")}${tr ? "Изменить запрос передачи" : "Передать другому курьеру"}</button>`}</div>`}
 </div>`;
 }
 
@@ -286,6 +290,24 @@ function openAgreeSheet(posting) {
 <input name="slot" value="${e(slot)}" placeholder="или впишите: с 15:30 до 17:00" maxlength="60" aria-label="Интервал"></div>
 <div class="sum" style="margin:0">${ic("bell")}<div class="grow" style="font-size:13px;color:var(--ink2)">Владелец увидит «Согласовано · ${e(agreedNow().slice(6))}» и получит уведомление</div></div>
 <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Отмена</button><button class="f1">${ic("check")}Подтвердить</button></div>
+</form></div>`;
+  sheetShow();
+}
+
+function openTransferSheet(posting) {
+  const r = ROWS.find(x => x.posting === posting);
+  if (!r || isReturnRow(r)) return;
+  SHEET = null;
+  const tr = transferOf(r), curReason = (tr && tr.reason) || TRANSFER_REASONS[0];
+  $("sheetPanel").innerHTML = `<div class="order" data-posting="${e(r.posting)}"><div class="grab"></div>
+<div class="shead"><div class="lic b" style="flex:0 0 48px;width:48px;height:48px;border-radius:14px">${ic("swap", "l")}</div>
+<div><h2>Передать другому курьеру</h2><div class="mut trunc">${e(r.cb)} · ${rub(r.pay)} · ${e(r.address)}</div></div></div>
+<form data-transferform novalidate>
+<div class="fl" style="margin-top:16px">Причина<div class="slots">${TRANSFER_REASONS.map(x =>
+  `<button type="button" data-treason="${e(x)}" aria-pressed="${x === curReason}">${e(x)}</button>`).join("")}</div></div>
+<div class="fl">Комментарий менеджеру<input name="note" value="${e((tr && tr.note) || "")}" placeholder="Например: какая ставка устроит или почему неудобно" maxlength="200" aria-label="Комментарий менеджеру"></div>
+<div class="sum" style="margin:0">${ic("bell")}<div class="grow" style="font-size:13px;color:var(--ink2)">Менеджер получит запрос и уведомление. Когда одобрит — заказ перейдёт другому курьеру, а у вас уберётся из списка.</div></div>
+<div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Отмена</button><button class="f1">${ic("send")}Отправить запрос</button></div>
 </form></div>`;
   sheetShow();
 }
@@ -331,6 +353,7 @@ ${r.status === "Отменён" ? "" : timelineHtml([
 <div class="field"><label for="sd">Дата доставки</label><input type="date" id="sd" data-date value="${toIso(r.date)}" ${done ? "disabled" : ""}></div>
 ${info.time ? `<div class="sitem">${ic("clock")}Время: ${e(info.time)}</div>` : ""}
 ${done ? "" : `<button class="sitem" data-agree="${e(r.posting)}">${ic("calcheck")}${agreementOf(r) ? e(agreedLabel(agreementOf(r))) + '<span class="mut">изменить</span>' : "Согласовал доставку"}</button>`}
+${done || isReturnRow(r) ? "" : `<button class="sitem" data-transfer="${e(r.posting)}">${ic("swap")}${transferOf(r) ? "Запрос на передачу · изменить" : "Передать другому курьеру"}</button>`}
 ${ozonInfoHtml(info.ozon)}
 ${(info.ozon?.products || []).map(x => `<div class="sitem"><span>${e(x.qty)} уп · ${e(x.name)}${x.kg ? `<span class="mut">${e(x.kg)} кг${x.dimensions ? " · " + e(x.dimensions) : ""}</span>` : ""}</span></div>`).join("")}
 <div class="field"><label for="sc">Комментарий</label><input id="sc" data-comment value="${e(courierNotes(r.courier_comment).text)}" placeholder="для владельца" ${done ? "disabled" : ""}></div>
@@ -1034,6 +1057,21 @@ $("app").addEventListener("submit", async ev => {
   closeCSheet(); toast("Согласовано ✓ Владелец получит уведомление");
 });
 $("app").addEventListener("submit", async ev => {
+  const tf = ev.target.closest("[data-transferform]");
+  if (!tf) return;
+  ev.preventDefault();
+  const posting = tf.closest(".order").dataset.posting, r = ROWS.find(x => x.posting === posting);
+  if (!r) return;
+  const btn = tf.querySelector('button:not([type="button"])');
+  btn.disabled = true; btn.textContent = "Отправляю…";
+  const reason = tf.querySelector("[data-treason][aria-pressed=true]")?.dataset.treason || TRANSFER_REASONS[0];
+  const note = tf.elements.note.value.trim();
+  const transfer = {at: agreedNow(), reason, note};
+  const data = {courier_comment: courierComment({...courierNotes(r.courier_comment), transfer})};
+  if (!(await save(posting, data, btn))) { btn.disabled = false; btn.textContent = "Отправить запрос"; return; }
+  closeCSheet(); toast("Запрос на передачу отправлен менеджеру ✓");
+});
+$("app").addEventListener("submit", async ev => {
   const form = ev.target.closest("[data-editform]");
   if (!form) return;
   ev.preventDefault();
@@ -1147,10 +1185,22 @@ $("app").addEventListener("click", ev => {
   }
   const ag = ev.target.closest("[data-agree]");
   if (ag) { openAgreeSheet(ag.dataset.agree); return; }
-  const pick = ev.target.closest("[data-who], [data-day], [data-aslot]");
+  const trBtn = ev.target.closest("[data-transfer]");
+  if (trBtn) { openTransferSheet(trBtn.dataset.transfer); return; }
+  const trCancel = ev.target.closest("[data-transfer-cancel]");
+  if (trCancel) {
+    const posting = trCancel.dataset.transferCancel, r = ROWS.find(x => x.posting === posting);
+    if (r) {
+      trCancel.disabled = true;
+      save(posting, {courier_comment: courierComment({...courierNotes(r.courier_comment), transfer: null})}, trCancel)
+        .then(ok => { if (ok) toast("Запрос на передачу отменён"); });
+    }
+    return;
+  }
+  const pick = ev.target.closest("[data-who], [data-day], [data-aslot], [data-treason]");
   if (pick) {
     const f = pick.closest("form");
-    const key = pick.dataset.who ? "data-who" : pick.dataset.day ? "data-day" : "data-aslot";
+    const key = pick.dataset.who ? "data-who" : pick.dataset.day ? "data-day" : pick.dataset.aslot ? "data-aslot" : "data-treason";
     f.querySelectorAll(`[${key}]`).forEach(x => x.setAttribute("aria-pressed", x === pick));
     if (pick.dataset.day) f.elements.date.value = pick.dataset.day;
     if (pick.dataset.aslot) f.elements.slot.value = pick.dataset.aslot;

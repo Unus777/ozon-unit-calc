@@ -145,7 +145,11 @@ const cc = context.courierComment({text: 'Клиент просил позвон
 assert.equal(cc, 'Клиент просил позвонить\nЗаезд с торца\n' + line);
 assert.equal(context.courierNotes(cc).text, 'Клиент просил позвонить\nЗаезд с торца');
 assert.equal(context.courierNotes(cc).agreed.at, '05.11 14:05');
-assert.deepEqual({...context.courierNotes('Старый комментарий курьера')}, {text: 'Старый комментарий курьера', agreed: null, ack: null, enroute: null, onsite: null, price: '', warned: null, ozdate: null});
+assert.deepEqual({...context.courierNotes('Старый комментарий курьера')}, {text: 'Старый комментарий курьера', agreed: null, ack: null, enroute: null, onsite: null, price: '', warned: null, ozdate: null, transfer: null});
+const ccTr = context.courierComment({text: 'Буду позже', agreed: ag, transfer: {at: '09.12 12:00', reason: 'Не устраивает ставка', note: 'нужно 3000'}});
+assert.equal(context.courierNotes(ccTr).text, 'Буду позже');
+assert.equal(context.courierNotes(ccTr).transfer.reason, 'Не устраивает ставка');
+assert.equal(context.courierNotes(ccTr).transfer.note, 'нужно 3000');
 assert.equal(context.courierNotes('').agreed, null);
 assert.equal(context.courierComment({text: '', agreed: null}), '');
 // повторное согласование заменяет прежнюю отметку, а не добавляет вторую
@@ -237,7 +241,7 @@ assert.equal(alW.chips[1].v, '~12.5 кг');
 // alarm.js и страницы подключают одинаковую версию
 for (const f of ['index.html', 'courier.html', 'alarm-test.html']) assert.match(read(f), /alarm\.js\?v=39/);
 assert.match(read('sw.js'), /SW_VERSION = "v\d+-[a-z-]+"/);  // версия меняется с каждым выпуском
-assert.match(read("sw.js"), /config\.js\?v=47/);
+assert.match(read("sw.js"), /config\.js\?v=48/);
 assert.match(read('style.css'), /@media \(min-width: 1100px\)/);
 assert.match(read('index.html'), /desk-split/);
 assert.match(read('courier.html'), /min-width: 1100px/);

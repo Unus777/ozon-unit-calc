@@ -25,12 +25,17 @@ t("дилерский «Не назначен» — новый; снятый м�
   assert.strictEqual(M.MC_aaKind(R({posting: "DL-0003", courier: "Михаил"}), ""), "");
 });
 
-// выбор курьера на дату: свободен в этот день → по пути → меньше точек → меньше упаковок → просьба дилера → основной
+// выбор курьера на дату: просьба дилера → по пути (важнее «свободен») → свободен в этот день → меньше точек → меньше упаковок → основной
 const on = (cid, o) => R(Object.assign({courier_id: cid}, o));
 const KH = {address: "Химки, ул. А, 1", lat: "55.89", lon: "37.44"}, BA = {address: "Балашиха, ул. Б, 2", lat: "55.80", lon: "37.95"};
-t("Михаил свободен в этот день (у Рашада 2 точки) → Михаилу, хотя новый адрес рядом с точками Рашада", () => {
+const PO = {address: "Подольск, ул. В, 3", lat: "55.43", lon: "37.55"};
+t("Рашад уже едет в Химки, Михаил свободен → второй заказ в Химках идёт Рашаду (по пути важнее «свободен»)", () => {
   const rows = [on("rashad", KH), on("rashad", KH), on("c2", Object.assign({date: "11.12.2026"}, BA))];
-  assert.deepStrictEqual(pick(R(KH), rows), {cid: "c2", why: "idle"});
+  assert.deepStrictEqual(pick(R(KH), rows), {cid: "rashad", why: "route"});
+});
+t("Рашад едет в Химки, Михаил свободен, а новый заказ в Подольске (другое направление) → Михаилу (свободен)", () => {
+  const rows = [on("rashad", KH), on("rashad", KH)];
+  assert.deepStrictEqual(pick(R(PO), rows), {cid: "c2", why: "idle"});
 });
 t("оба свободны в этот день → ближайшему по его точкам на другие дни", () => {
   const rows = [on("rashad", Object.assign({date: "11.12.2026"}, KH)), on("c2", Object.assign({date: "09.12.2026"}, BA))];
@@ -68,7 +73,7 @@ t("дилерские точки считаются вместе с Ozon", () =>
   const rows = [on("rashad", KH), on("c2", Object.assign({posting: "DL-0007", status: "Согласован"}, BA))];
   assert.deepStrictEqual(pick(R({lat: "55.79", lon: "37.93"}), rows), {cid: "c2", why: "route"});
   const idle = [on("rashad", KH), on("c2", Object.assign({posting: "DL-0008", date: "12.12.2026"}, BA))];
-  assert.deepStrictEqual(pick(R(KH), idle), {cid: "c2", why: "idle"});
+  assert.deepStrictEqual(pick(R(PO), idle), {cid: "c2", why: "idle"});
 });
 t("доставленные, отменённые и FBS точками не считаются → Михаил свободен", () => {
   const rows = [on("c2", {status: "Доставлен"}), on("c2", {status: "Отменён"}), on("c2", {comment: "1020005035230080"}), on("rashad")];
@@ -85,12 +90,12 @@ t("без даты, открытых поровну → ближе к его т�
   assert.deepStrictEqual(pick(R({date: "", lat: "55.79", lon: "37.93"}), rows), {cid: "c2", why: "route"});
 });
 
-// просьба дилера — только последний tie-break
+// просьба дилера — главный приоритет (если курьер активен)
 const dl = want => R({posting: "DL-0042", courier: "Не назначен", comment: `Дилер: {"want":"${want}"}`});
-t("дилер попросил Михаила, но Михаил занят, а Рашад свободен в этот день → Рашаду", () => {
-  assert.deepStrictEqual(pick(dl("Михаил"), [on("c2"), on("c2")]), {cid: "rashad", why: "idle"});
+t("дилер попросил Михаила → сразу Михаилу, даже если Рашад свободен", () => {
+  assert.deepStrictEqual(pick(dl("Михаил"), [on("c2"), on("c2")]), {cid: "c2", why: "dealer"});
 });
-t("дилер попросил Михаила, всё поровну → Михаилу (tie-break)", () => {
+t("дилер попросил Михаила, всё поровну → Михаилу", () => {
   assert.deepStrictEqual(pick(dl("Михаил"), [on("rashad", KH), on("c2", KH)]), {cid: "c2", why: "dealer"});
 });
 t("«Михааил» тоже узнаём; попросил отключённого → обычный выбор", () => {
@@ -117,9 +122,10 @@ const created = (d, on_, rows) => {  // как MC_create_: авто → MC_choos
   M.MC_aaTag(row, {[d.posting]: {c: ch.cid, w: ch.why, t: 1}});
   return {cid: ch.cid, auto: !!row.auto, why: row.auto_why};
 };
-t("create без курьера + авто вкл → сбалансированный выбор с меткой «авто»", () => {
-  const rows = [on("rashad", KH), on("rashad", KH)];  // Рашад занят, Михаил свободен
-  assert.deepStrictEqual(created({posting: "5000-1-1", date: D, address: "Химки"}, true, rows), {cid: "c2", auto: true, why: "свободен в этот день"});
+t("create без курьера + авто вкл → по маршруту (если по пути) или свободному (новое направление)", () => {
+  const rows = [on("rashad", KH), on("rashad", KH)];  // Рашад в Химках, Михаил свободен
+  assert.deepStrictEqual(created({posting: "5000-1-1", date: D, address: "Подольск, ул. Кирова, 1"}, true, rows), {cid: "c2", auto: true, why: "свободен в этот день"});
+  assert.deepStrictEqual(created({posting: "5000-1-2", date: D, address: "Химки, ул. Молодёжная, 10"}, true, rows), {cid: "rashad", auto: true, why: "по пути"});
 });
 t("create с явным курьером → ему, без метки", () => {
   const rows = [on("rashad", KH), on("rashad", KH)];
@@ -159,5 +165,18 @@ t("идемпотентность: назначенный заказ больш�
   assert.strictEqual(M.MC_aaKind(r, ""), "ozon");
   const ch = pick(r, []);
   assert.strictEqual(M.MC_aaKind(Object.assign({}, r, {courier: "Рашад"}), ch.cid), "");
+});
+t("ручной замок manual в журнале ставит manual=true и не ставит auto", () => {
+  const log = {"9-9-9": {c: "c2", w: "manual", t: 1}};
+  const r = M.MC_aaTag({posting: "9-9-9", courier_id: "c2"}, log);
+  assert.strictEqual(r.manual, true);
+  assert(!("auto" in r));
+});
+t("запрос передачи в комментарии курьера: разбор и очистка без потери остальных строк", () => {
+  const cc = "Принял: 09.12 10:00\nЗапрос передачи: {\"at\":\"09.12 11:00\",\"reason\":\"Не устраивает ставка\",\"note\":\"нужно 3000\"}\nСвой текст";
+  const tr = M.MC_parseTransfer(cc);
+  assert.strictEqual(tr.reason, "Не устраивает ставка");
+  assert.strictEqual(tr.note, "нужно 3000");
+  assert.strictEqual(M.MC_stripTransfer(cc), "Принял: 09.12 10:00\nСвой текст");
 });
 console.log("test-autoassign: " + n + " проверок пройдено");

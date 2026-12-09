@@ -178,9 +178,29 @@ function MC_public(c, withKey) {
 /* ---------- автораспределение новых заказов (чистые функции) ---------- */
 var MC_AA_PROP = "AUTO_ASSIGN";        // "on" (по умолчанию) | "off"
 var MC_AA_BASE = "AUTO_ASSIGN_BASE";   // заказы без курьера, которые уже были до включения, — их не трогаем
-var MC_AA_LOG = "AUTO_ASSIGN_LOG";     // {posting: {c, w, t}} — кому и почему отдали автоматически
+var MC_AA_LOG = "AUTO_ASSIGN_LOG";     // {posting: {c, w, t}} — кому и почему отдали автоматически (или "manual")
 var MC_AA_KEEP = 90;
 var MC_AA_NEAR_KM = 0.5;               // ближе этого — «одинаково близко»
+var MC_ROUTE_KM = 10;                  // радиус «по пути» до точки курьера на ту же дату (важнее, чем «свободен»)
+var MC_SECTOR_KM = 18;                 // радиус в одном секторе от склада Щитниково, 3Ж
+var MC_SECTOR_DEG = 34;                // полуширина коридора направления от склада (градусы)
+var MC_DEPOT = {lat: 55.816013, lon: 37.844068};
+var MC_TRANSFER_PREFIX = "Запрос передачи: ";
+
+/** Разбор и очистка строки «Запрос передачи: {json}» в комментарии курьера */
+function MC_parseTransfer(cc) {
+  var lines = String(cc || "").split("\n");
+  for (var i = 0; i < lines.length; i++) if (lines[i].indexOf(MC_TRANSFER_PREFIX) === 0) {
+    try {
+      var o = JSON.parse(lines[i].slice(MC_TRANSFER_PREFIX.length));
+      if (o && typeof o === "object" && o.reason) return o;
+    } catch (e) {}
+  }
+  return null;
+}
+function MC_stripTransfer(cc) {
+  return String(cc || "").split("\n").filter(function (l) { return l.indexOf(MC_TRANSFER_PREFIX) !== 0; }).join("\n").trim();
+}
 
 function MC_isDl(p) { return /^DL-\d+$/.test(String(p || "").trim()); }
 /** Служебная строка «Дилер: {json}» из комментария (как DL_meta, но без Dealers.gs) */
@@ -228,21 +248,71 @@ function MC_area(address) {
   return "";
 }
 
+/** Азимут от склада Щитниково (в градусах -180..180) и разница углов 0..180 */
+function MC_bearing_(p) {
+  var c = Math.cos(MC_DEPOT.lat * Math.PI / 180);
+  return Math.atan2(p.lat - MC_DEPOT.lat, (p.lon - MC_DEPOT.lon) * c) * 180 / Math.PI;
+}
+function MC_angleDiff_(a, b) {
+  var d = Math.abs(a - b) % 360;
+  return d > 180 ? 360 - d : d;
+}
+/**
+ * Есть ли среди кандидатов те, кому заказ r реально «по пути» по точкам stopsFn(x):
+ *  - по координатам: до ближайшей точки ≤ MC_ROUTE_KM (10 км) ИЛИ тот же сектор от склада (≤ 34°) при дистанции ≤ 18 км;
+ *  - без координат: тот же конкретный город/район области (кроме общего «москва»).
+ * Если такие есть — оставляем только их (и среди них самых близких с допуском MC_AA_NEAR_KM).
+ */
+function MC_onRoute_(r, cand, stopsFn) {
+  if (cand.length <= 1) return {cand: cand, hit: false};
+  var me = MC_ll(r), meAng = me && MC_km(me, MC_DEPOT) > 2 ? MC_bearing_(me) : null;
+  var area = MC_area(r.address), specArea = area && area !== "москва" ? area : "";
+  var matched = [];
+  cand.forEach(function (x) {
+    var bestKm = Infinity, areaHit = false, sectorHit = false;
+    stopsFn(x).forEach(function (o) {
+      var p = me ? MC_ll(o) : null;
+      if (me && p) {
+        var km = MC_km(me, p);
+        if (km < bestKm) bestKm = km;
+        if (meAng !== null && km <= MC_SECTOR_KM && MC_km(p, MC_DEPOT) > 2 && MC_angleDiff_(meAng, MC_bearing_(p)) <= MC_SECTOR_DEG) sectorHit = true;
+      } else if (specArea && MC_area(o.address) === specArea) {
+        areaHit = true;
+      }
+    });
+    x._rKm = bestKm;
+    if (bestKm <= MC_ROUTE_KM || sectorHit || areaHit) matched.push(x);
+  });
+  if (!matched.length) return {cand: cand, hit: false};
+  if (matched.length > 1 && matched.every(function (x) { return isFinite(x._rKm); })) {
+    var best = Math.min.apply(null, matched.map(function (x) { return x._rKm; }));
+    matched = matched.filter(function (x) { return x._rKm - best <= MC_AA_NEAR_KM; });
+  }
+  return {cand: matched, hit: true};
+}
+
 /**
  * Кому отдать новый заказ r (Ozon или дилерский). rows — остальные заказы (с вычисленным courier_id), сам r и другие
  * ожидающие — не входят. Считаются активные («Новый», «Согласован») заказы курьера, Ozon и дилерские вместе, без FBS.
- * Есть дата доставки:
- *   1) кто-то из включённых курьеров свободен в этот день (0 точек на дату) → ему; свободных несколько → ближайшему
- *      к адресу (по его открытым точкам на другие дни: координаты, иначе город / район);
- *   2) иначе «по пути» → тому, чьи точки на эту дату ближе всего к адресу (координаты, иначе тот же город / район);
- *   3) при равенстве → меньше точек на дату → меньше упаковок → просьба дилера → основной курьер.
- * Нет даты: меньше открытых заказов (все дни) → ближе к его открытым точкам → меньше упаковок → просьба дилера → основной.
- * Просьба дилера (meta.want, «X доставит» в столбце E) — только последний tie-break перед основным.
- * Ответ {cid, why: idle|route|orders|packs|dealer|main} или null — включённых курьеров нет.
+ * Приоритеты:
+ *   1) явная просьба дилера / менеджера в таблице дилеров (meta.want, «X доставит» в столбце E) → сразу этому курьеру;
+ *   2) есть дата доставки:
+ *      а) кому-то реально «по пути» на эту дату (точка в радиусе ≤ 10 км, тот же сектор ≤ 18 км или тот же город МО) → ему,
+ *         даже если другой курьер в этот день пока свободен (чтобы две машины не ехали в один район);
+ *      б) иначе, если заказ в новом направлении и есть свободный курьер на эту дату (0 точек) → свободному
+ *         (если свободных несколько — тому, чьи точки на другие дни ближе);
+ *      в) иначе (все заняты в других направлениях) → тому, чьи точки на эту дату ближе;
+ *      г) при равенстве → меньше точек на дату → меньше упаковок → основной курьер.
+ *   3) нет даты: «по пути» к открытым точкам → меньше открытых заказов → ближе → меньше упаковок → основной.
+ * Ответ {cid, why: dealer|route|idle|orders|packs|main} или null — включённых курьеров нет.
  */
 function MC_choose(r, rows, reg) {
   var active = (reg || []).filter(function (c) { return c.active !== false; });
   if (!active.length) return null;
+  if (MC_isDl(r.posting)) {
+    var want = MC_byName(active, MC_dlMeta(r.comment).want);
+    if (want) return {cid: want.id, why: "dealer"};
+  }
   var date = String(r.date || "").trim();
   var open = (rows || []).filter(function (o) {
     return o !== r && MC_isActive(o) && !MC_isFbs(o) && String(o.posting) !== String(r.posting);
@@ -254,21 +324,33 @@ function MC_choose(r, rows, reg) {
   });
   var why = "";
   if (date) {
-    var idle = cand.filter(function (x) { return x.stops === 0; });
-    if (idle.length) {  // свободен в этот день; где он бывает — по его открытым точкам на другие дни
-      cand = idle; why = "idle";
-      cand = MC_nearer_(r, cand, function (x) { return x.mine; }).cand;
-    } else {            // по пути: его точки на эту дату
-      cand = MC_nearer_(r, cand, function (x) { return x.day; }).cand;
+    var rt = MC_onRoute_(r, cand, function (x) { return x.day; });
+    if (rt.hit) {
+      cand = rt.cand;
       why = cand.length === 1 ? "route" : "";
+    } else {
+      var idle = cand.filter(function (x) { return x.stops === 0; });
+      if (idle.length) {
+        cand = idle; why = "idle";
+        cand = MC_nearer_(r, cand, function (x) { return x.mine; }).cand;
+      } else {
+        cand = MC_nearer_(r, cand, function (x) { return x.day; }).cand;
+        why = cand.length === 1 ? "route" : "";
+      }
     }
   } else {
-    cand = MC_keepMin_(cand, function (x) { return x.mine.length; });
-    why = cand.length === 1 ? "orders" : "";
-    if (cand.length > 1) {
-      var near = MC_nearer_(r, cand, function (x) { return x.mine; });
-      cand = near.cand;
-      if (near.decided) why = "route";
+    var rt0 = MC_onRoute_(r, cand, function (x) { return x.mine; });
+    if (rt0.hit) {
+      cand = rt0.cand;
+      why = cand.length === 1 ? "route" : "";
+    } else {
+      cand = MC_keepMin_(cand, function (x) { return x.mine.length; });
+      why = cand.length === 1 ? "orders" : "";
+      if (cand.length > 1) {
+        var near = MC_nearer_(r, cand, function (x) { return x.mine; });
+        cand = near.cand;
+        if (near.decided) why = "route";
+      }
     }
   }
   if (cand.length > 1) {
@@ -280,11 +362,6 @@ function MC_choose(r, rows, reg) {
     var p0 = cand.length;
     cand = MC_keepMin_(cand, function (x) { return x.packs; });
     if (cand.length === 1 && p0 > 1 && !why) why = "packs";
-  }
-  if (cand.length > 1 && MC_isDl(r.posting)) {  // просьба дилера — последний tie-break
-    var want = MC_byName(active, MC_dlMeta(r.comment).want);
-    var hit = want ? cand.filter(function (x) { return x.c.id === want.id; }) : [];
-    if (hit.length === 1) { cand = hit; why = why || "dealer"; }
   }
   var main = cand.filter(function (x) { return x.c.main; })[0] || cand[0];
   return {cid: main.c.id, why: why || "main"};
@@ -338,10 +415,13 @@ function MC_aaPrune(log, rows) {
   keys.slice(0, MC_AA_KEEP).forEach(function (k) { out[k] = log[k]; });
   return out;
 }
-/** Метка «авто» для менеджера — только пока заказ у того же курьера, которому его отдали автоматически */
+/** Метка «авто» или «manual» (ручной выбор менеджера — защита от автопереназначения) */
 function MC_aaTag(r, log) {
   var e = log && log[String(r.posting).trim()];
-  if (e && e.c === r.courier_id) { r.auto = true; r.auto_why = MC_aaWhy(e.w); }
+  if (e && e.c === r.courier_id) {
+    if (e.w === "manual") r.manual = true;
+    else { r.auto = true; r.auto_why = MC_aaWhy(e.w); }
+  }
   return r;
 }
 
@@ -456,17 +536,34 @@ function MC_pushMany_(c, rows, type, text) {
   return MC_pushTo_(c, first);
 }
 
-/** Владельцу — что сделал курьер (с его именем) */
+/** Очистка служебных строк из комментария курьера для пуша владельцу */
+function MC_plainCourierComment_(cc) {
+  return String(cc || "").split("\n").filter(function (l) {
+    var s = l.trim();
+    return s && s.indexOf(MC_TRANSFER_PREFIX) !== 0 && !/^(Принял|Согласовано|В пути|На месте|Дата в Ozon|Цена возврата|Клиент предупреждён): /.test(s);
+  }).join("\n").trim();
+}
+
+/** Владельцу — что сделал курьер (с его именем), включая запрос на передачу заказа */
 function MC_notifyOwner_(cur, next, name) {
   var base = {role: "owner", posting: next.posting, cb: next.cb, packs: next.packs, address: next.address}, n = null;
+  var tPrev = MC_parseTransfer(cur.courier_comment), tNext = MC_parseTransfer(next.courier_comment);
   if (next.status === "Доставлен" && cur.status !== "Доставлен")
     n = Object.assign(base, {type: "delivered", title: "✅ " + name + " доставил " + next.cb, text: next.packs + " · курьеру " + Math.round(Number(next.pay) || 0) + " ₽"});
+  else if (tNext && (!tPrev || tNext.at !== tPrev.at || tNext.reason !== tPrev.reason || tNext.note !== tPrev.note))
+    n = Object.assign(base, {type: "transfer", title: "🔄 " + name + " просит передать " + (next.cb || next.posting),
+      text: [tNext.reason, tNext.note, next.address].filter(Boolean).join(" · ")});
+  else if (tPrev && !tNext)
+    n = null;  // курьер сам отменил свой запрос — без лишнего пуша
   else if (next.status === "Согласован" && cur.status !== "Согласован")
     n = Object.assign(base, {type: "agreed", title: "🤝 " + name + ": " + next.cb + " согласовано" + (next.date ? " на " + next.date : ""), text: next.address});
   else if (next.date !== cur.date)
     n = Object.assign(base, {type: "date", title: "🗓 " + name + ": " + next.cb + " — " + (next.date || "без даты"), text: next.address});
-  else if (next.courier_comment !== cur.courier_comment && next.courier_comment)
-    n = Object.assign(base, {type: "comment", title: "💬 " + name + ": " + next.cb, text: next.courier_comment});
+  else if (next.courier_comment !== cur.courier_comment) {
+    var txtPrev = MC_plainCourierComment_(cur.courier_comment), txtNext = MC_plainCourierComment_(next.courier_comment);
+    if (txtNext && txtNext !== txtPrev)
+      n = Object.assign(base, {type: "comment", title: "💬 " + name + ": " + next.cb, text: txtNext});
+  }
   if (!n) return;
   setNotice(n, "OWNER_NOTICE");
   var codes = [];
@@ -495,6 +592,7 @@ function courierRoute(req) {
     if (a === "create") return MC_lock_(function () { return MC_create_(req.data || {}, req.jwts || {}); });
     if (a === "update") return MC_lock_(function () { return MC_update_(req.posting, req.data || {}, me); });
     if (a === "assign") return MC_lock_(function () { return MC_assign_(req.postings || [], req.courier_id, req.expect || {}, req.data || {}, me); });
+    if (a === "transfer_resolve") return MC_lock_(function () { return MC_resolveTransfer_(req.posting, req.data || {}, me); });
     if (a === "remind") return MC_remind_(req.posting, req.text);
     if (a === "payments") return MC_payments_();
     if (a === "pay") return MC_lock_(function () { return MC_pay_(req.data || {}); });
@@ -612,12 +710,10 @@ function MC_create_(d, jwts) {
   setNotice(notice, MC_noticeProp_(c));
   row.pushed = c.main ? push(jwts, "SUBS") : push({}, MC_subsProp_(c));
   delete row.warehouse; delete row.warehouse_id;
-  if (auto) {  // «Авто» в окне отправки: метка для менеджера
-    var log = MC_aaLog_();
-    log[String(row.posting).trim()] = {c: c.id, w: auto.why, t: MC_aaStamp_()};
-    MC_aaSaveLog_(log, all.rows.concat([row]));
-    MC_aaTag(row, log);
-  }
+  var log = MC_aaLog_();
+  log[String(row.posting).trim()] = {c: c.id, w: auto ? auto.why : "manual", t: MC_aaStamp_()};
+  MC_aaSaveLog_(log, all.rows.concat([row]));
+  MC_aaTag(row, log);
   return row;
 }
 
@@ -703,7 +799,7 @@ function MC_assign_(postings, cid, expect, data, me) {
     }
     if (isDl && typeof DL_meta === "function") {
       var meta = DL_meta(next.comment) || {};
-      meta.sent = next.sent;
+      meta.sent = next.sent || now();
       next.comment = DL_withMeta(next.comment, meta);
     }
     next.ver = String((Number(cur.ver) || 0) + 1);
@@ -716,11 +812,51 @@ function MC_assign_(postings, cid, expect, data, me) {
       if (oc && cur.status !== "Отменён") (toOld[oc.id] = toOld[oc.id] || []).push(next);
     }
   });
+  // Ручное назначение менеджера фиксируем замком "manual" — автораспределение и синк заказ больше не перекинут
+  if (out.rows.length && (!me || !me.auto)) {
+    var log = MC_aaLog_();
+    out.rows.forEach(function (r) {
+      log[String(r.posting).trim()] = {c: r.courier_id || "", w: "manual", t: MC_aaStamp_()};
+      MC_aaTag(r, log);
+    });
+    MC_aaSaveLog_(log, all.rows);
+  }
   if (data.notify !== false) {
     if (c) out.pushed = MC_pushMany_(c, toNew, "new");
     Object.keys(toOld).forEach(function (id) { MC_pushMany_(MC_byId(reg, id), toOld[id], "taken", "Заказ передан другому курьеру"); });
   }
   return out;
+}
+
+/**
+ * Обработка запроса курьера на передачу заказа без смены курьера (отклонить запрос или изменить ставку и оставить).
+ * Если менеджер одобряет передачу другому курьеру — используется обычный action "assign" (пуш «Новый заказ» второму курьеру).
+ */
+function MC_resolveTransfer_(posting, d, me) {
+  var f = MC_find_(posting), cur = f.row, reg = f.all.reg;
+  if (!cur) throw new Error("Заказ " + posting + " не найден");
+  var isDl = typeof DL_isDealerPosting === "function" && DL_isDealerPosting(cur.posting);
+  if (me.role === "dealer" && (!isDl || d.decision === "rate")) throw new Error("Нет доступа");
+  var next = Object.assign({}, cur);
+  next.courier_comment = MC_stripTransfer(cur.courier_comment);
+  var msg = "";
+  if (d.decision === "rate") {
+    if (d.delivery !== undefined) next.delivery = String(Math.max(0, Math.round(Number(d.delivery) || 0)));
+    if (d.lift !== undefined) next.lift = String(Math.max(0, Math.round(Number(d.lift) || 0)));
+    next.pay = String((Number(next.delivery) || 0) + (Number(next.lift) || 0));
+    msg = "Ставка по " + (next.cb || next.posting) + " увеличена до " + next.pay + " ₽ — заказ остаётся за вами";
+  } else {
+    msg = String(d.reply || "").trim() || ("Запрос на передачу " + (next.cb || next.posting) + " отклонён — заказ остаётся в работе");
+  }
+  next.ver = String((Number(cur.ver) || 0) + 1);
+  MC_put_(f.all.sh, cur._n, next);
+  var log = MC_aaLog_();
+  log[String(cur.posting).trim()] = {c: cur.courier_id || "", w: "manual", t: MC_aaStamp_()};
+  MC_aaSaveLog_(log, f.all.rows);
+  var row = MC_aaTag(MC_strip_(next), log);
+  var c = MC_byId(reg, cur.courier_id);
+  var pushed = c && d.notify !== false ? MC_pushTo_(c, MC_noticeOf_(next, "remind", msg)) : 0;
+  return {row: row, pushed: pushed};
 }
 
 function MC_remind_(posting, text) {
@@ -994,4 +1130,6 @@ function MC_withLock_(fn) {
 if (typeof module !== "undefined") module.exports = {MC_fixName: MC_fixName, MC_normalize: MC_normalize, MC_serialize: MC_serialize,
   MC_cidOf: MC_cidOf, MC_isFbs: MC_isFbs, MC_load: MC_load, MC_verError: MC_verError, MC_payCid: MC_payCid, MC_payClean: MC_payClean,
   MC_gen: MC_gen, MC_packsOf: MC_packsOf, MC_public: MC_public, MC_MAIN_ID: MC_MAIN_ID,
-  MC_aaKind: MC_aaKind, MC_choose: MC_choose, MC_createAuto_: MC_createAuto_, MC_area: MC_area, MC_km: MC_km, MC_aaPrune: MC_aaPrune, MC_aaTag: MC_aaTag, MC_aaWhy: MC_aaWhy, MC_AA_KEEP: MC_AA_KEEP};
+  MC_aaKind: MC_aaKind, MC_choose: MC_choose, MC_onRoute_: MC_onRoute_, MC_createAuto_: MC_createAuto_, MC_area: MC_area, MC_km: MC_km,
+  MC_aaPrune: MC_aaPrune, MC_aaTag: MC_aaTag, MC_aaWhy: MC_aaWhy, MC_AA_KEEP: MC_AA_KEEP,
+  MC_parseTransfer: MC_parseTransfer, MC_stripTransfer: MC_stripTransfer};

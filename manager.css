@@ -1117,6 +1117,11 @@ body[data-view="courier"] .m-courier #cTeam>.c-auto,body[data-view="courier"] .m
 .c-auto-row input:focus-visible+.c-sw{outline:2px solid var(--acc);outline-offset:2px}
 .c-auto-row input:disabled+.c-sw{opacity:.55}
 .c-auto-tag{display:inline-flex;align-items:center;height:18px;margin-left:6px;padding:0 7px;border-radius:99px;background:var(--acc-bg);color:var(--acc);font-size:11px;font-weight:700;line-height:1;vertical-align:2px;letter-spacing:.01em}
+.c-lock-tag{display:inline-flex;align-items:center;gap:3px;height:18px;margin-left:6px;padding:0 7px;border-radius:99px;background:var(--green-bg);color:var(--green);font-size:11px;font-weight:700;line-height:1;vertical-align:2px}
+.c-lock-tag .ic{width:11px;height:11px}
+.c-rec{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:99px;background:var(--green-bg);color:var(--green);font-size:11px;font-weight:700;vertical-align:1px}
+.c-tr-note{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:12px;font-weight:650;color:var(--amber)}
+.c-tr-note .ic{width:13px;height:13px;flex:0 0 auto}
 .c-ava-auto{--cc:var(--acc);display:grid;place-items:center}
 .c-ava-auto .ic{width:14px;height:14px}
 .c-opt-auto{--cc:var(--acc)}

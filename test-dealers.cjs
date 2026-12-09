@@ -113,6 +113,16 @@ const csv = C.archiveCsv(arch);
 assert.ok(csv.startsWith("\ufeffДата;Время;Курьер;Источник"));
 assert.ok(/04\.12\.2026;15:30;Михаил;Ozon/.test(csv));
 
+// создание заказа дилера из программы: хеш совпадает с DL_build (на следующем синке без дублей)
+const prep = D.DL_prepareCreate({cb: "1056", address: "г. Химки, ул. Молодёжная, 18", phone: "8 916 555-12-34",
+  packs: "14", price: "3500", cash: "12000", date: "10.12.2026", time: "14:00–16:00", note: "Позвонить за час"}, "DL-0099", "2026-12-09", "Рашад");
+assert.strictEqual(prep.cb, "ЦБ-1056");
+assert.strictEqual(prep.packs, "14 уп");
+assert.strictEqual(prep.eVal, "Рашад доставит");
+const rebuilt = D.DL_build(Object.assign({row: 10}, prep.sheet));
+assert.strictEqual(rebuilt.meta.h, prep.meta.h, "хеш строки из формы совпадает с DL_build");
+assert.strictEqual(rebuilt.meta.cash, 12000);
+
 // страница: ID таблицы дилеров в публичном коде не светится; FBS-склад по-прежнему вне курьера
 for (const f of ["index.html", "courier.html", "dealers.js", "couriers.js", "config.js", "apps-script/Dealers.gs", "apps-script/Couriers.gs"]) assert.ok(!/(^|[^A-Za-z0-9_-])1[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/.test(fs.readFileSync(f, "utf8")), f);
 console.log("test-dealers: ok");

@@ -153,13 +153,31 @@ function parseOzDate(line) {
   const m = /^Дата в Ozon: (\d\d\.\d\d\.\d{4})$/.exec(String(line || "").trim());
   return m ? {date: m[1]} : null;
 }
+// «Запрос передачи: {"at":"09.12 14:20","reason":"Не устраивает ставка","note":"…"}» — запрос курьера менеджеру
+const TRANSFER_LINE = "Запрос передачи: ";
+const TRANSFER_REASONS = ["Не устраивает ставка", "Не по пути / далеко", "Не успеваю по времени", "Другая причина"];
+function parseTransfer(line) {
+  const s = String(line || "").trim();
+  if (!s.startsWith(TRANSFER_LINE)) return null;
+  try {
+    const o = JSON.parse(s.slice(TRANSFER_LINE.length));
+    return o && typeof o === "object" && o.reason ? {at: String(o.at || ""), reason: String(o.reason), note: String(o.note || "")} : null;
+  } catch { return null; }
+}
+function transferLine(t) {
+  if (!t || !t.reason) return "";
+  const o = {at: String(t.at || agreedNow()), reason: String(t.reason).trim()};
+  if (t.note && String(t.note).trim()) o.note = String(t.note).trim();
+  return TRANSFER_LINE + JSON.stringify(o);
+}
 function courierNotes(value) {  // «Комментарий курьера» → его текст + отметки, без служебных строк
   const text = [];
-  let agreed = null, ack = null, enroute = null, onsite = null, price = "", warned = null, ozdate = null;
+  let agreed = null, ack = null, enroute = null, onsite = null, price = "", warned = null, ozdate = null, transfer = null;
   for (const line of String(value || "").split("\n")) {
-    const a = parseAgreement(line), k = parseAck(line), t = parseTrip(line), oz = parseOzDate(line);
+    const a = parseAgreement(line), k = parseAck(line), t = parseTrip(line), oz = parseOzDate(line), tr = parseTransfer(line);
     const pm = /^Цена возврата: (\d+)$/.exec(line.trim()), wm = /^Клиент предупреждён: (\d\d\.\d\d \d\d:\d\d)$/.exec(line.trim());
-    if (oz) ozdate = oz;
+    if (tr) transfer = tr;
+    else if (oz) ozdate = oz;
     else if (pm) price = pm[1];
     else if (wm) warned = {at: wm[1]};
     else if (a) agreed = a;
@@ -168,14 +186,18 @@ function courierNotes(value) {  // «Комментарий курьера» →
     else if (t) enroute = t;
     else text.push(line);
   }
-  return {text: text.join("\n").trim(), agreed, ack, enroute, onsite, price, warned, ozdate};
+  return {text: text.join("\n").trim(), agreed, ack, enroute, onsite, price, warned, ozdate, transfer};
 }
-function courierComment({text, agreed, ack, enroute, onsite, price, warned, ozdate}) {
+function courierComment({text, agreed, ack, enroute, onsite, price, warned, ozdate, transfer}) {
   return [String(text || "").trim(), agreementLine(agreed), tripLine("enroute", enroute && enroute.at),
     tripLine("onsite", onsite && onsite.at), ackLine(ack),
     ozdate && /^\d\d\.\d\d\.\d{4}$/.test(ozdate.date || "") ? OZDATE + ozdate.date : "",
     /^\d+$/.test(String(price || "")) ? "Цена возврата: " + price : "",
-    warned && /^\d\d\.\d\d \d\d:\d\d$/.test(warned.at || "") ? "Клиент предупреждён: " + warned.at : ""].filter(Boolean).join("\n");
+    warned && /^\d\d\.\d\d \d\d:\d\d$/.test(warned.at || "") ? "Клиент предупреждён: " + warned.at : "",
+    transferLine(transfer)].filter(Boolean).join("\n");
+}
+function transferOf(r) {
+  return r && (r.status === "Новый" || r.status === "Согласован") && !isReturnRow(r) ? courierNotes(r.courier_comment).transfer : null;
 }
 
 // ---------- Возврат: забрать плитку у клиента ----------
@@ -725,8 +747,132 @@ const ICONS = {
   undo: "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
   ban: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
   select: "M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4zM8.5 12l2.5 2.5 4.5-5",
+  lock: "M7.5 11V8a4.5 4.5 0 0 1 9 0v3M6.5 11h11a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 17.5 21h-11A1.5 1.5 0 0 1 5 19.5v-7A1.5 1.5 0 0 1 6.5 11z",
 };
 const ic = (name, cls = "") => `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name] || ""}"/></svg>`;
+
+// ---------- Подсказка «кому удобнее по маршруту» и быстрый разбор текста дилера ----------
+function areaToken(address) {
+  const parts = String(address || "").split(",").map(x => x.trim()).filter(Boolean);
+  const skip = /^(россия|russia|рф|\d{5,6}|московская\s+обл(асть|\.)?|мо)$/i;
+  for (const p of parts) if (!skip.test(p)) {
+    return p.toLowerCase().replace(/ё/g, "е").replace(/^(г\.?\s*|город\s+|гор\.\s*|го\s+|городской округ\s+)/, "").replace(/\s+г\.?$/, "").trim();
+  }
+  return "";
+}
+function llPoint(r) {
+  const lat = Number(String(r && r.lat || "").replace(",", ".").trim());
+  const lon = Number(String(r && r.lon || "").replace(",", ".").trim());
+  return lat > 40 && lat < 70 && lon > 20 && lon < 60 ? {lat, lon} : null;
+}
+function kmDist(a, b) {
+  const R = 6371, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+// Возвращает {cid, label} — какому активному курьеру удобнее отдать заказ target (по тем же правилам, что MC_choose)
+function recommendCourier(target, rows, list) {
+  const active = (list || []).filter(c => c && c.active !== false);
+  if (active.length < 2 || !target) return null;
+  const wantName = fixCourierName(target.want || (isDealerRow(target) && (dealerOf(target) || {}).want) || "");
+  if (wantName) {
+    const w = active.find(c => c.name.toLowerCase() === wantName.toLowerCase());
+    if (w) return {cid: w.id, label: "просьба дилера"};
+  }
+  const date = loadKey(target.date || "");
+  const open = (rows || []).filter(o => o && o.posting !== target.posting && (o.status === "Новый" || o.status === "Согласован") && !isFbsSheetRowSafe(o) && isAssigned(o));
+  const me = llPoint(target), area = areaToken(target.address), specArea = area && area !== "москва" ? area : "";
+  const depotBearing = p => Math.atan2(p.lat - DEPOT.lat, (p.lon - DEPOT.lon) * Math.cos(DEPOT.lat * Math.PI / 180)) * 180 / Math.PI;
+  const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const meAng = me && kmDist(me, DEPOT) > 2 ? depotBearing(me) : null;
+
+  let cand = active.map(c => {
+    const mine = open.filter(o => cidOfRow(o, active) === c.id);
+    const day = date ? mine.filter(o => String(o.date || "").trim() === date) : mine;
+    return {c, mine, day, stops: day.length, packs: day.reduce((s, o) => s + packsCount(o.packs), 0), km: Infinity, onRoute: false, areaHit: false};
+  });
+
+  const evalStops = (x, arr) => {
+    let best = Infinity, route = false, aHit = false;
+    for (const o of arr) {
+      const p = me ? llPoint(o) : null;
+      if (me && p) {
+        const km = kmDist(me, p);
+        if (km < best) best = km;
+        if (km <= 10 || (meAng !== null && km <= 18 && kmDist(p, DEPOT) > 2 && angDiff(meAng, depotBearing(p)) <= 34)) route = true;
+      } else if (specArea && areaToken(o.address) === specArea) {
+        aHit = true; route = true;
+      }
+    }
+    x.km = best; x.onRoute = route; x.areaHit = aHit;
+  };
+
+  cand.forEach(x => evalStops(x, date ? x.day : x.mine));
+  const onRt = cand.filter(x => x.onRoute);
+  if (onRt.length) {
+    cand = onRt;
+    if (cand.length > 1 && cand.every(x => isFinite(x.km))) {
+      const b = Math.min(...cand.map(x => x.km));
+      cand = cand.filter(x => x.km - b <= 0.5);
+    }
+    if (cand.length === 1) {
+      const x = cand[0];
+      return {cid: x.c.id, label: isFinite(x.km) ? `по пути · ${x.km < 10 ? x.km.toFixed(1).replace(".", ",") : Math.round(x.km)} км` : "тот же район"};
+    }
+  } else if (date) {
+    const idle = cand.filter(x => x.stops === 0);
+    if (idle.length) {
+      cand = idle;
+      if (cand.length === 1) return {cid: cand[0].c.id, label: "свободен"};
+    }
+  }
+  const minStops = Math.min(...cand.map(x => date ? x.stops : x.mine.length));
+  cand = cand.filter(x => (date ? x.stops : x.mine.length) === minStops);
+  if (cand.length === 1) return {cid: cand[0].c.id, label: "меньше заказов"};
+  const minPacks = Math.min(...cand.map(x => x.packs));
+  cand = cand.filter(x => x.packs === minPacks);
+  const pick = cand.find(x => x.c.main) || cand[0];
+  return {cid: pick.c.id, label: cand.length === 1 ? "меньше упаковок" : "основной"};
+}
+
+// Быстрый разбор сообщения дилера из WhatsApp / Telegram для формы «Новый заказ дилера»
+function parseDealerChatText(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return {};
+  const out = {};
+  const cbM = /(?:ууцб|цб)\s*[-–—]?\s*\d+/gi.exec(s);
+  if (cbM) out.cb = cbM[0].toUpperCase().replace(/\s+/g, "").replace(/[–—]/g, "-").replace(/^(УУЦБ|ЦБ)(\d)/, "$1-$2");
+  const phs = [];
+  s.replace(/(?:\+?\d[\d\s()\-]{8,}\d)/g, m => {
+    const d = m.replace(/\D/g, "");
+    if (d.length === 11 && /^[78]/.test(d)) phs.push("+7" + d.slice(1));
+    else if (d.length === 10 && /^9/.test(d)) phs.push("+7" + d);
+    return "";
+  });
+  if (phs.length) out.phone = phs[0];
+  if (phs.length > 1) out.foreman = phs[1];
+  const pkM = /(\d+)\s*(?:уп|кор|пач)/i.exec(s);
+  if (pkM) out.packs = pkM[1] + " уп";
+  const dtM = /(?:доставк[а-яё]*\s*(?:до|на)?\s*)?\b(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?(?!\d)/i.exec(s);
+  if (dtM) {
+    const now = new Date(), d = +dtM[1], mo = +dtM[2];
+    let y = dtM[3] ? (dtM[3].length === 2 ? 2000 + +dtM[3] : +dtM[3]) : now.getFullYear();
+    if (!dtM[3] && mo < now.getMonth() + 1 - 6) y++;
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) out.date = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  const tmM = /(?:с\s*)?(\d{1,2})(?::(\d{2}))?\s*(?:[-–—]|до)\s*(\d{1,2})(?::(\d{2}))?/i.exec(s);
+  if (tmM && +tmM[1] <= 23 && +tmM[3] <= 23) out.time = `${String(tmM[1]).padStart(2, "0")}:${tmM[2] || "00"}–${String(tmM[3]).padStart(2, "0")}:${tmM[4] || "00"}`;
+  else if (/до\s+обеда/i.test(s)) out.time = "до обеда";
+  else if (/после\s+обеда/i.test(s)) out.time = "после обеда";
+  if (/нал|забрать\s+деньги|взять\s+деньги|оплат[а-яё]*\s+на\s+месте/i.test(s)) {
+    const clean = s.replace(/(?:\+7|8)[\s(]*9\d\d[\s)\-]*\d{3}[\s\-]*\d\d[\s\-]*\d\d/g, " ").replace(/\b\d{1,2}\.\d{1,2}(\.\d{2,4})?\b/g, " ");
+    const cm = /(?:нал[а-яё]*|забрать|сумм[а-яё]*|=)\s*:?\s*(\d{1,3}(?:[ \u00a0]\d{3})+|\d{3,7})/i.exec(clean);
+    if (cm) out.cash = String(Number(cm[1].replace(/\s/g, "")) || "");
+  }
+  const addrLines = s.split(/\n|;/).map(l => l.trim()).filter(l => /(?:москва|обл|г\.|город|ул\.|улица|пр-?т|проспект|ш\.|шоссе|д\.|дом|кв\.|мкр|химки|балашиха|мытищи|подольск|люберцы|одинцово|красногорск|королев|видное|домодедово|пушкино|щелково)/i.test(l));
+  if (addrLines.length) out.address = addrLines[0];
+  return out;
+}
 
 // История заказа: этапы по порядку; первый незавершённый подсвечен как текущий
 const shortDate = s => String(s || "").replace(/\.20\d\d/, "");

@@ -234,6 +234,70 @@ function DL_comment(b, keepMeta) {
   return [b.note, b.time && "Время доставки: " + b.time, DL_LINE + JSON.stringify(meta)].filter(Boolean).join("\n");
 }
 
+/**
+ * Подготовка нового заказа дилера, созданного прямо в программе (вместо ручного ввода в Google Таблицу).
+ * Возвращает чистые поля для записи и в таблицу «Заказы Дилеры», и в лист «Доставки», с тем же хешем h, что и DL_build.
+ */
+function DL_prepareCreate(d, id, todayIso, courierName) {
+  d = d || {};
+  var addr = String(d.address || "").replace(/\s+/g, " ").trim();
+  if (!addr) throw new Error("Укажите адрес доставки");
+  var rawOrder = String(d.order != null ? d.order : d.cb || "").trim();
+  if (/^\d+$/.test(rawOrder)) rawOrder = "ЦБ-" + rawOrder;
+  var cb = DL_cbOf(rawOrder) || rawOrder || id;
+  var orderCell = rawOrder || cb;
+  var ph = DL_parsePhone(d.phone);
+  var phoneClean = ph.phone || String(d.phone || "").trim();
+  var rawPacks = String(d.packs || "").trim();
+  var packsCell = /^\d+$/.test(rawPacks) ? rawPacks + " уп" : rawPacks;
+  var packsNorm = DL_parsePacks(packsCell, "") || packsCell;
+  var dp = DL_dateParts(d.date);
+  var dateIso = dp && DL_validParts(dp) ? DL_iso(dp) : "";
+  var dateDmy = dp && DL_validParts(dp) ? DL_dmy(dp) : "";
+  var time = String(d.time || "").trim();
+  var unload = String(d.unload || "").trim();
+  var foreman = String(d.foreman || "").trim();
+  var note = String(d.note || "").trim();
+  var priceStr = String(d.price == null ? "" : d.price).replace(/[^\d]/g, "");
+  var priceVal = priceStr === "" ? "" : Number(priceStr) || 0;
+  var cashVal = Math.max(0, Math.round(Number(String(d.cash == null ? "" : d.cash).replace(/[^\d.]/g, "")) || 0));
+  var eVal = courierName ? (courierName + " доставит") : "";
+  // Текст комментария в таблице дилеров — читаемый человеком и совместимый с парсерами DL_build
+  var sheetBits = [];
+  if (note) sheetBits.push(note);
+  if (unload && unload !== "Нет") sheetBits.push("Разгрузка: " + unload);
+  if (time) sheetBits.push("Время: " + time);
+  if (cashVal > 0) sheetBits.push("Взять наличными = " + cashVal + " р");
+  if (dateDmy) sheetBits.push("Доставка " + dateDmy);
+  var sheetComment = sheetBits.join(" · ");
+  var ordParts = DL_dateParts(todayIso);
+  var todayDmy = ordParts ? DL_dmy(ordParts) : "";
+  var h = DL_hash([todayIso || "", orderCell, addr, priceVal, phoneClean, sheetComment, packsCell].join("|"));
+  var check = [];
+  if (!dateIso) check.push("date");
+  if (ph.bad) check.push("phone");
+  if (DL_addressSuspicious(addr)) check.push("address");
+  if (priceVal === "" || priceVal === 0) check.push("price");
+  if (!courierName) check.push("status");
+  if (ph.extra.length) note = (note ? note + "\n" : "") + "Ещё телефон: " + ph.extra.join(", ");
+  var meta = {
+    id: id, row: 0, price: priceVal, cash: cashVal, check: check, want: "",
+    ordered: todayIso || "", jd: dateIso, e: eVal, h: h
+  };
+  var commentLines = [
+    note,
+    time && ("Время доставки: " + time),
+    foreman && ("Телефон прораба: " + foreman),
+    DL_LINE + JSON.stringify(meta)
+  ].filter(Boolean).join("\n");
+  return {
+    id: id, cb: cb, address: addr, phone: ph.phone || phoneClean, packs: packsNorm,
+    date: dateDmy, dateIso: dateIso, time: time, unload: unload, foreman: foreman, note: note,
+    price: priceVal, cash: cashVal, eVal: eVal, meta: meta, comment: commentLines,
+    sheet: {date: todayDmy, order: orderCell, address: addr, price: priceVal, status: eVal, phone: phoneClean, comment: sheetComment, packs: packsCell, id: id, jd: dateIso}
+  };
+}
+
 /** Курьеру — без цены дилера; менеджеру по дилерам — без выплат курьеру */
 function DL_forCourier(row) {
   var r = Object.assign({}, row), m = DL_meta(r.comment);
@@ -274,6 +338,7 @@ function dealerRoute(req) {
   var a = req.action;
   if (me.role === "admin") {
     if (a === "dealer_meta") return DL_meta_();
+    if (a === "dealer_create") return DL_lock_(function () { return DL_create_(req.data || {}, me); });
     if (a === "dealer_send") return DL_lock_(function () { return DL_send_(req.posting, req.data || {}, me); });
     if (a === "dealer_sync") return DL_lock_(DL_syncAndAssign_);
     if (a === "cash_done") return DL_lock_(function () { return DL_cashDone_(req.posting, req.done !== false); });
@@ -287,12 +352,18 @@ function dealerRoute(req) {
   }
   if (a === "couriers") return MC_couriers_(false).filter(function (c) { return c.active; });
   if (a === "dealer_meta") return DL_meta_();
+  if (a === "dealer_create") { var cr = DL_lock_(function () { return DL_create_(req.data || {}, me); }); cr.row = DL_forDealer(cr.row); return cr; }
   if (a === "dealer_send") { var out = DL_lock_(function () { return DL_send_(req.posting, req.data || {}, me); }); out.row = DL_forDealer(out.row); return out; }
   if (a === "assign") return DL_lock_(function () {
     var o = MC_assign_(req.postings || [], req.courier_id, req.expect || {}, req.data || {}, me);
     o.rows = o.rows.map(DL_forDealer);
     return o;
   });
+  if (a === "transfer_resolve") {
+    var tr = DL_lock_(function () { return MC_resolveTransfer_(req.posting, req.data || {}, me); });
+    tr.row = DL_forDealer(tr.row);
+    return tr;
+  }
   if (a === "dealer_sync") return DL_lock_(DL_syncAndAssign_);
   if (a === "cash_done") return DL_lock_(function () { return DL_forDealer(DL_cashDone_(req.posting, req.done !== false)); });
   if (a === "update") {
@@ -522,7 +593,7 @@ function DL_sync_(opt) {
   stats.total = src.length;
   var all = MC_read_(), sh = all.sh, reg = all.reg, idx = {}, rowNo = {};
   all.rows.forEach(function (r) { if (DL_isDealerPosting(r.posting)) { idx[r.posting] = r; rowNo[r.posting] = r._n; } });
-  var geoLeft = DL_GEO_PER_RUN, seen = {}, appends = [], jdWrites = [], eWrites = [];
+  var geoLeft = DL_GEO_PER_RUN, seen = {}, appends = [], jdWrites = [], eWrites = [], sheetReassigns = [], sheetReassignedMap = {};
 
   src.forEach(function (s) {
     seen[s.id] = true;
@@ -558,20 +629,28 @@ function DL_sync_(opt) {
     } else if (ours && ours !== jdNow && !ro && cols.jd) {  // мы поменяли дату — отдаём дилеру
       jdWrites.push({row: s.row, iso: ours}); meta.jd = ours; changed = true;
     }
-    // статус E поменял дилер
+    // статус E поменял менеджер / дилер в таблице
     var st = DL_parseStatus(s.status);
     if (st.raw !== (meta.e || "")) {
       if (st.done && cur.status !== "Доставлен") {
         next.status = "Доставлен"; next.delivered_at = now(); stats.delivered++;
         if (!cur.courier || cur.courier === DL_UNASSIGNED) next.courier = st.name;
       } else if (!st.done && st.name) {
-        if (!next.sent) meta.want = st.name;  // желаемый курьер — подсказка в «Отправить курьеру»
+        var wantC = MC_byName(reg, st.name);
+        if (wantC && wantC.active !== false && (next.sent || (cur.courier_id && cur.courier !== DL_UNASSIGNED))) {
+          if (cur.courier_id !== wantC.id && cur.status !== "Доставлен") {
+            sheetReassigns.push({id: s.id, cid: wantC.id});
+            sheetReassignedMap[s.id] = true;
+          }
+        } else if (!next.sent) {
+          meta.want = st.name;  // желаемый курьер нового заказа — приоритет при назначении
+        }
         if (cur.status === "Доставлен" && String(cur.courier).trim() === st.name) { next.status = "Согласован"; next.delivered_at = ""; }
       }
       meta.e = st.raw; changed = true;
     }
-    // наша отметка не дошла (не было прав) — дописываем, если дилер E с тех пор не менял
-    if (!ro && !opt.dry && st.raw === (meta.e || "") && cur.courier && cur.courier !== DL_UNASSIGNED && cur.status !== "Отменён" && (cur.sent || cur.status === "Доставлен")) {
+    // наша отметка не дошла (не было прав) — дописываем, только если менеджер в таблице сам не поменял курьера
+    if (!sheetReassignedMap[s.id] && !ro && !opt.dry && st.raw === (meta.e || "") && cur.courier && cur.courier !== DL_UNASSIGNED && cur.status !== "Отменён" && (cur.sent || cur.status === "Доставлен")) {
       var want = cur.courier + (next.status === "Доставлен" ? " доставил" : " доставит");
       if (want !== st.raw) eWrites.push({id: s.id, e: want});
     }
@@ -582,7 +661,24 @@ function DL_sync_(opt) {
     }
     if (changed) {
       next.comment = DL_withMeta(next.comment, meta);
-      if (!opt.dry && rowNo[s.id]) DL_putRow_(rowNo[s.id], next);
+      if (!opt.dry && rowNo[s.id]) {
+        var fresh = DL_getRow_(s.id);
+        if (fresh && fresh.row && String(fresh.row.ver) !== String(cur.ver)) {
+          next.courier = fresh.row.courier;
+          next.courier_id = fresh.row.courier_id;
+          next.sent = fresh.row.sent;
+          next.delivery = fresh.row.delivery;
+          next.lift = fresh.row.lift;
+          next.pay = fresh.row.pay;
+          next.courier_comment = fresh.row.courier_comment;
+          next.ver = fresh.row.ver;
+          var fm = DL_meta(fresh.row.comment) || {};
+          if (fm.sent) meta.sent = fm.sent;
+          if (fm.e && !sheetReassignedMap[s.id]) meta.e = fm.e;
+          next.comment = DL_withMeta(next.comment, meta);
+        }
+        DL_putRow_(fresh ? fresh.n : rowNo[s.id], next);
+      }
       stats.updated++;
     }
   });
@@ -592,6 +688,7 @@ function DL_sync_(opt) {
     var r = idx[id];
     if (seen[id] || r.status === "Доставлен" || r.status === "Отменён") return;
     var m = DL_meta(r.comment) || {};
+    if (m.app_only) return;  // создан в программе, когда таблица дилеров была в режиме «только чтение» — не отменяем!
     m.cancelled_missing = true;
     var next = Object.assign({}, r, {status: "Отменён", comment: DL_withMeta(r.comment, m)});
     if (!opt.dry && rowNo[id]) DL_putRow_(rowNo[id], next);
@@ -622,6 +719,14 @@ function DL_sync_(opt) {
         });
       } catch (err) { if (!DL_noEdit_(err)) throw err; stats.ro = true; }
     }
+    if (sheetReassigns.length) {
+      sheetReassigns.forEach(function (x) {
+        try {
+          var rr = MC_assign_([x.id], x.cid, {}, {notify: !!opt.notify}, {role: "admin", fromSheet: true});
+          if (rr.rows && rr.rows.length) stats.reassigned = (stats.reassigned || 0) + rr.rows.length;
+        } catch (err) { console.error("Дилеры: переназначение из таблицы " + x.id + ": " + err); }
+      });
+    }
   }
   stats.at = now();
   if (!opt.dry) DL_props_().setProperty("DL_LAST_SYNC", JSON.stringify(stats));
@@ -629,6 +734,116 @@ function DL_sync_(opt) {
 }
 
 /* ---------- действия ---------- */
+/**
+ * Создание нового заказа дилера прямо в программе:
+ *  1) геокодирует адрес и подбирает курьера (по маршруту при «Авто» или выбранного менеджером с замком manual);
+ *  2) дописывает строку в Google Таблицу «Заказы Дилеры» (если есть права редактора), чтобы таблица оставалась полным архивом;
+ *  3) записывает заказ в лист «Доставки» и сразу отправляет push-уведомление выбранному курьеру.
+ */
+function DL_create_(d, me) {
+  d = d || {};
+  var all = MC_read_(), reg = all.reg, sh = all.sh;
+  var map = DL_loadMap_(), maxId = map.max || 0;
+  all.rows.forEach(function (r) { if (DL_isDealerPosting(r.posting)) maxId = Math.max(maxId, DL_idNum(r.posting)); });
+  Object.keys(map.ids).forEach(function (fp) { maxId = Math.max(maxId, DL_idNum(map.ids[fp][0])); });
+
+  var tab = null, cols = null, ro = DL_isRo_();
+  try {
+    tab = DL_tab_();
+    cols = DL_cols_(tab, !ro);
+    if (cols.id && tab.getLastRow() >= 2) {
+      tab.getRange(2, cols.id, tab.getLastRow() - 1, 1).getDisplayValues().forEach(function (x) { maxId = Math.max(maxId, DL_idNum(x[0])); });
+    }
+  } catch (err) {
+    if (DL_noEdit_(err)) {
+      ro = true; DL_RO_NOW = true;
+      try { tab = DL_tab_(); cols = DL_cols_(tab, false); } catch (e2) { tab = null; }
+    }
+  }
+
+  var id = DL_idOf(maxId + 1);
+  var todayIso = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd");
+  var prep0 = DL_prepareCreate(d, id, todayIso, "");
+  var ll = DL_geocode_(prep0.address);
+
+  // Выбор курьера: "" (явно «Без курьера») | "auto" | конкретный ID / имя
+  var explicitNone = d.courier_id === "" && !String(d.courier || "").trim();
+  var explicitAuto = d.courier_id === "auto";
+  var wantAuto = !explicitNone && (explicitAuto || (!MC_cleanId(d.courier_id) && !MC_fixName(d.courier) && MC_aaOn_()));
+  var c = null, autoChoice = null;
+  if (!explicitNone) {
+    if (wantAuto) {
+      var probe = {posting: id, status: "Новый", date: prep0.date, address: prep0.address, packs: prep0.packs,
+        lat: ll ? ll.lat : "", lon: ll ? ll.lon : "", comment: prep0.comment};
+      autoChoice = MC_choose(probe, all.rows.filter(function (r) { return !MC_aaKind(r, r._raw); }), reg);
+      if (!autoChoice) throw new Error("Нет включённых курьеров");
+      c = MC_byId(reg, autoChoice.cid);
+    } else {
+      c = d.courier_id ? MC_byId(reg, MC_cleanId(d.courier_id)) : MC_byName(reg, d.courier);
+      if (!c) throw new Error("Выберите курьера");
+      if (c.active === false) throw new Error("Курьер " + c.name + " отключён");
+    }
+  }
+
+  var prep = DL_prepareCreate(d, id, todayIso, c ? c.name : "");
+  var sheetWritten = false, sheetRowNo = 0;
+  if (tab && cols && !ro) {
+    try {
+      if (prep.eVal) DL_ensureStatusValues_(tab, cols.status, [prep.eVal]);
+      var width = Math.max(cols.id || 0, cols.jd || 0, 8), vals = [];
+      for (var i = 0; i < width; i++) vals.push("");
+      vals[cols.date - 1] = prep.sheet.date;
+      vals[cols.order - 1] = prep.sheet.order;
+      vals[cols.address - 1] = prep.sheet.address;
+      vals[cols.price - 1] = prep.sheet.price;
+      vals[cols.status - 1] = prep.sheet.status;
+      vals[cols.phone - 1] = prep.sheet.phone;
+      vals[cols.comment - 1] = prep.sheet.comment;
+      vals[cols.packs - 1] = prep.sheet.packs;
+      if (cols.id) vals[cols.id - 1] = id;
+      if (cols.jd) vals[cols.jd - 1] = prep.sheet.jd;
+      sheetRowNo = tab.getLastRow() + 1;
+      tab.getRange(sheetRowNo, 1, 1, width).setNumberFormat("@").setValues([vals]);
+      sheetWritten = true;
+    } catch (err) {
+      if (DL_noEdit_(err)) { ro = true; DL_RO_NOW = true; }
+      else console.error("Дилеры: запись нового заказа в таблицу дилеров: " + err);
+    }
+  }
+
+  var sentAt = c ? now() : "";
+  prep.meta.row = sheetRowNo || 0;
+  prep.meta.sent = c ? sentAt : "manual_none";
+  if (!sheetWritten) prep.meta.app_only = true;
+  var finalComment = DL_withMeta(prep.comment, prep.meta);
+
+  var delivPay = me && me.role === "admin" && d.delivery !== undefined && String(d.delivery).trim() !== ""
+    ? String(Math.max(0, Math.round(Number(String(d.delivery).replace(/[^\d.]/g, "")) || 0))) : "";
+  var liftPay = me && me.role === "admin" && d.lift !== undefined && String(d.lift).trim() !== ""
+    ? String(Math.max(0, Math.round(Number(String(d.lift).replace(/[^\d.]/g, "")) || 0))) : "";
+
+  var row = {
+    sent: sentAt, cb: prep.cb, posting: id, status: "Новый",
+    courier: c ? c.name : DL_UNASSIGNED, courier_id: c ? c.id : "",
+    date: prep.date, address: prep.address, phone: prep.phone, ext: "",
+    packs: prep.packs, unload: prep.unload,
+    delivery: delivPay, lift: liftPay, pay: String((Number(delivPay) || 0) + (Number(liftPay) || 0)),
+    comment: finalComment, courier_comment: "", ver: "1", delivered_at: "",
+    lat: ll ? ll.lat : "", lon: ll ? ll.lon : ""
+  };
+
+  MC_ext_(sh, true);
+  var n = sh.getLastRow() + 1;
+  MC_put_(sh, n, row);
+
+  var log = MC_aaLog_();
+  log[id] = {c: c ? c.id : "", w: autoChoice ? autoChoice.why : "manual", t: MC_aaStamp_()};
+  MC_aaSaveLog_(log, all.rows.concat([row]));
+  var outRow = MC_aaTag(MC_strip_(row), log);
+  var pushed = c && d.notify !== false ? MC_pushTo_(c, MC_noticeOf_(row, "new")) : 0;
+  return {row: outRow, pushed: pushed, sheet_written: sheetWritten};
+}
+
 /** «Отправить курьеру»: назначение через Couriers.gs (проверка версии, пуш новому и снятие у старого), E = «<Имя> доставит» */
 function DL_send_(posting, d, me) {
   if (!DL_isDealerPosting(posting)) throw new Error("Это не заказ дилера");
@@ -735,6 +950,7 @@ function dealerUninstall() {
 
 if (typeof module !== "undefined") module.exports = {DL_parseStatus: DL_parseStatus, DL_parsePhone: DL_parsePhone, DL_parseDate: DL_parseDate,
   DL_parseCash: DL_parseCash, DL_parseTime: DL_parseTime, DL_parsePacks: DL_parsePacks, DL_cbOf: DL_cbOf, DL_build: DL_build,
+  DL_prepareCreate: DL_prepareCreate,
   DL_comment: DL_comment, DL_meta: DL_meta, DL_withMeta: DL_withMeta, DL_forCourier: DL_forCourier,
   DL_forDealer: DL_forDealer, DL_idOf: DL_idOf, DL_isDealerPosting: DL_isDealerPosting, DL_fp: DL_fp,
   DL_addressSuspicious: DL_addressSuspicious, DL_dateParts: DL_dateParts, DL_UNASSIGNED: DL_UNASSIGNED};
