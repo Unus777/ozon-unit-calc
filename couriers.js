@@ -174,8 +174,8 @@ function openAssignSheet(postings) {
 <div class="mut">${one ? (cur ? "Сейчас везёт " + e(courierName0(cur)) : "Курьер не назначен") : e(names)}</div></div>
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
 <form class="c-assign" data-assign="${e(postings.join(","))}">
-  <div class="m-fl"><span>Кому${day ? " · загрузка " + e(loadKey(day) === todayStr() ? "на сегодня" : "на " + shortDate(loadKey(day))) : ""}</span>${courierPicker(cur ? (activeCouriers().find(c => c.id !== cur) || {}).id || cur : (rec ? rec.cid : defaultCid()), day, {cur, rec, none: allDl && !!cur})}</div>
-  <p class="m-hint">${ic("bell", "s")}Новый курьер получит уведомление о новом заказе. У прежнего заказ пропадёт из списка. Выбор менеджера фиксируется и автораспределением не переносится.</p>
+  <div class="m-fl"><span>Кому${day ? " · загрузка " + e(loadKey(day) === todayStr() ? "на сегодня" : "на " + shortDate(loadKey(day))) : ""}</span>${courierPicker(cur ? (activeCouriers().find(c => c.id !== cur) || {}).id || cur : (rec ? rec.cid : defaultCid()), day, {cur, rec, auto: true, none: allDl && !!cur})}</div>
+  <p class="m-hint">${ic("bell", "s")}Новый курьер получит уведомление о новом заказе. У прежнего заказ пропадёт из списка. Выбор менеджера фиксируется замком «вручную»; «Авто» — по маршруту и загрузке; «Без курьера» снимает замок.</p>
   <div class="sdock"><button type="button" class="soft" data-close style="flex:0 0 112px">Отмена</button><button class="f1 m-go">${ic("send")}Назначить</button></div>
 </form>`;
   sheetShow();
@@ -209,7 +209,9 @@ document.addEventListener("submit", async ev => {
       if (SEL) errs.forEach(x => SEL.delete(x.posting));
       if (!(out.rows || []).length) return;
     } else {
-      toast(cid ? `Теперь у ${courierGen(courierName0(cid))}${out.pushed ? " · уведомление ушло" : ""} ✓` : "Курьер снят ✓");
+      const r0 = (out.rows || [])[0];
+      toast(cid === "auto" ? `Распределено${r0 && r0.auto_why ? ": " + r0.auto_why : ""}${out.pushed ? " · уведомление ушло" : ""} ✓`
+        : cid ? `Теперь у ${courierGen(courierName0(cid))}${out.pushed ? " · уведомление ушло" : ""} ✓` : "Курьер снят ✓");
       SEL = null;
       closeSheet();
     }
@@ -223,12 +225,12 @@ document.addEventListener("submit", async ev => {
 });
 // Метка «авто» / «вручную»: как был назначен курьер (видит только менеджер)
 const autoTag = d => ` <small class="c-auto-tag" title="Назначен автоматически${d.auto_why ? ": " + e(d.auto_why) : ""}">авто</small>`;
-const manualTag = () => ` <small class="c-lock-tag" title="Закреплён менеджером — автораспределение не перенесёт">${ic("lock", "s")}вручную</small>`;
+const manualTag = d => ` <small class="c-lock-tag" title="${e((d && d.manual_why) || "Выбран менеджером")} — автораспределение не перенесёт">${ic("lock", "s")}${d && /таблиц/.test(d.manual_why || "") ? "таблица" : "вручную"}</small>`;
 // Строка «Курьер» в карточке заказа
 function courierRowHtml(d) {
   if (!d || !ADMIN() || !SCRIPT_URL || !manyCouriers()) return "";
   const c = isAssigned(d) ? cById(cidOf(d)) : null, live = isLiveRow(d), tr = live ? transferOf(d) : null;
-  return `<div class="c-row" style="--cc:${e(c ? c.color : "#94A3B8")}">${cAva(c)}<div class="grow"><span>${live ? "Везёт" : d.status === "Доставлен" ? "Доставил" : "Курьер"}</span><b>${e(c ? c.name : "Не назначен")}${c && d.auto ? autoTag(d) : c && d.manual ? manualTag() : ""}</b>${tr ? `<small class="c-tr-note">${ic("swap", "s")}просит передать: ${e(tr.reason)}${tr.note ? " — " + e(tr.note) : ""}</small>` : ""}</div>` +
+  return `<div class="c-row" style="--cc:${e(c ? c.color : "#94A3B8")}">${cAva(c)}<div class="grow"><span>${live ? "Везёт" : d.status === "Доставлен" ? "Доставил" : "Курьер"}</span><b>${e(c ? c.name : "Не назначен")}${c && d.auto ? autoTag(d) : c && d.manual ? manualTag(d) : ""}</b>${tr ? `<small class="c-tr-note">${ic("swap", "s")}просит передать: ${e(tr.reason)}${tr.note ? " — " + e(tr.note) : ""}</small>` : ""}</div>` +
     `${live && !fbsRow(d) ? `<button type="button" class="m-btn tint sm" data-reassign="${e(d.posting)}">${ic("swap", "s")}Сменить</button>` : ""}</div>`;
 }
 

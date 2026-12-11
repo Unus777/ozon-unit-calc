@@ -349,7 +349,12 @@ function rowsOfCourier(rows, name, main, others) {
     return c === name && !isFbsSheetRowSafe(r);
   });
 }
-function isFbsSheetRowSafe(r) { return typeof isFbsSheetRow === "function" ? isFbsSheetRow(r) : /ППЗ/i.test(String(r && r.address || "") + String(r && r.unload || "")); }
+function isFbsSheetRowSafe(r) {  // как MC_isFbs в Couriers.gs: «ППЗ» или склад FBS 1020005035230080 — никогда не курьеру
+  if (!r) return false;
+  if (typeof isFbsSheetRow === "function" ? isFbsSheetRow(r) : /ППЗ/i.test(String(r.address || "") + String(r.unload || ""))) return true;
+  const blob = [r.comment, r.address, r.unload, r.posting, r.warehouse, r.warehouse_id].join(" ");
+  return blob.indexOf("1020005035230080") >= 0 || /FBS Алмалы/i.test(blob);
+}
 function paysOfCourier(pays, name, main, others) {
   if (!Array.isArray(pays)) return pays;
   return pays.filter(p => {
@@ -770,69 +775,98 @@ function kmDist(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
-// Возвращает {cid, label} — какому активному курьеру удобнее отдать заказ target (по тем же правилам, что MC_choose)
-function recommendCourier(target, rows, list) {
+// Возвращает {cid, label, why} — какому активному курьеру удобнее отдать заказ target. Те же правила, что MC_choose в Couriers.gs:
+// 1) курьер из столбца E таблицы дилеров; 2) «по пути» (Ozon + дилеры того же дня; ≤ 10 км, в ту же сторону от склада ≤ 18 км,
+// тот же город МО), без перегруза (> 6 точек или > 60 уп, если у другого есть место); 3) свободен в этот день;
+// 4) меньше точек → меньше упаковок → ближе → меньше заказов → основной. Без даты: «по пути» к точкам без даты и на сегодня,
+// иначе меньше заказов → меньше упаковок → основной.
+const AA = {routeKm: 10, sectorKm: 18, sectorDeg: 34, tieKm: 2, nearKm: 0.5, areaKm: 8, capPacks: 60, capStops: 6};
+const COURIER_ALIASES = {"миша": "михаил", "рашик": "рашад"};
+function courierByName(list, name) {
+  const n = fixCourierName(name).toLowerCase();
+  if (!n) return null;
+  return (list || []).find(c => c.name.toLowerCase() === n) || (COURIER_ALIASES[n] && (list || []).find(c => c.name.toLowerCase() === COURIER_ALIASES[n])) || null;
+}
+function courierGenSafe(name) { return typeof courierGen === "function" ? courierGen(name) : name; }
+function recommendCourier(target, rows, list, opt = {}) {
   const active = (list || []).filter(c => c && c.active !== false);
   if (active.length < 2 || !target) return null;
-  const wantName = fixCourierName(target.want || (isDealerRow(target) && (dealerOf(target) || {}).want) || "");
-  if (wantName) {
-    const w = active.find(c => c.name.toLowerCase() === wantName.toLowerCase());
-    if (w) return {cid: w.id, label: "просьба дилера"};
-  }
-  const date = loadKey(target.date || "");
-  const open = (rows || []).filter(o => o && o.posting !== target.posting && (o.status === "Новый" || o.status === "Согласован") && !isFbsSheetRowSafe(o) && isAssigned(o));
-  const me = llPoint(target), area = areaToken(target.address), specArea = area && area !== "москва" ? area : "";
-  const depotBearing = p => Math.atan2(p.lat - DEPOT.lat, (p.lon - DEPOT.lon) * Math.cos(DEPOT.lat * Math.PI / 180)) * 180 / Math.PI;
+  const wantName = target.want || (isDealerRow(target) && (dealerOf(target) || {}).want) || "";
+  const w0 = wantName ? courierByName(active, wantName) : null;
+  if (w0) return {cid: w0.id, why: "dealer", label: "выбран в таблице дилеров"};
+  const date = loadKey(target.date || "").trim();
+  const today = opt.today || (typeof todayStr === "function" ? todayStr() : "");
+  const add = packsCount(target.packs);
+  const open = (rows || []).filter(o => o && String(o.posting || "").trim() !== String(target.posting || "").trim() && (o.status === "Новый" || o.status === "Согласован") && !isFbsSheetRowSafe(o) && isAssigned(o));
+  const me = llPoint(target), area0 = areaToken(target.address), area = area0 && area0 !== "москва" ? area0 : "";
+  const bearing = p => Math.atan2(p.lat - DEPOT.lat, (p.lon - DEPOT.lon) * Math.cos(DEPOT.lat * Math.PI / 180)) * 180 / Math.PI;
   const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
-  const meAng = me && kmDist(me, DEPOT) > 2 ? depotBearing(me) : null;
-
-  let cand = active.map(c => {
-    const mine = open.filter(o => cidOfRow(o, active) === c.id);
-    const day = date ? mine.filter(o => String(o.date || "").trim() === date) : mine;
-    return {c, mine, day, stops: day.length, packs: day.reduce((s, o) => s + packsCount(o.packs), 0), km: Infinity, onRoute: false, areaHit: false};
-  });
-
-  const evalStops = (x, arr) => {
-    let best = Infinity, route = false, aHit = false;
-    for (const o of arr) {
-      const p = me ? llPoint(o) : null;
-      if (me && p) {
-        const km = kmDist(me, p);
-        if (km < best) best = km;
-        if (km <= 10 || (meAng !== null && km <= 18 && kmDist(p, DEPOT) > 2 && angDiff(meAng, depotBearing(p)) <= 34)) route = true;
-      } else if (specArea && areaToken(o.address) === specArea) {
-        aHit = true; route = true;
-      }
+  const meAng = me && kmDist(me, DEPOT) > 2 ? bearing(me) : null;
+  const hitOf = o => {
+    const p = llPoint(o), oa = areaToken(o.address);
+    if (me && p) {
+      const km = kmDist(me, p);
+      if (km <= AA.routeKm) return {km};
+      if (km <= AA.sectorKm && meAng !== null && kmDist(p, DEPOT) > 2 && angDiff(meAng, bearing(p)) <= AA.sectorDeg) return {km};
+      if (km <= AA.sectorKm && area && oa === area) return {km, area};
+      return null;
     }
-    x.km = best; x.onRoute = route; x.areaHit = aHit;
+    return area && oa === area ? {km: AA.areaKm, area} : null;
   };
-
-  cand.forEach(x => evalStops(x, date ? x.day : x.mine));
-  const onRt = cand.filter(x => x.onRoute);
-  if (onRt.length) {
-    cand = onRt;
-    if (cand.length > 1 && cand.every(x => isFinite(x.km))) {
-      const b = Math.min(...cand.map(x => x.km));
-      cand = cand.filter(x => x.km - b <= 0.5);
+  const sum = arr => arr.reduce((s, o) => s + packsCount(o.packs), 0);
+  const cand = active.map(c => {
+    const mine = open.filter(o => cidOfRow(o, active) === c.id);
+    const day = mine.filter(o => { const d = loadKey(o.date || "").trim(); return date ? d === date : (!d || (today && d === today)); });
+    const x = {c, mine, day, stops: day.length, packs: sum(day), total: mine.length, totalPacks: sum(mine), hit: null, hitO: null};
+    day.forEach(o => { const h = hitOf(o); if (h && (!x.hit || h.km < x.hit.km)) { x.hit = h; x.hitO = o; } });
+    x.over = x.stops + 1 > AA.capStops || x.packs + add > AA.capPacks;
+    return x;
+  });
+  const keepMin = (arr, f) => { const m = Math.min(...arr.map(f)); return arr.filter(x => f(x) === m); };
+  const nearer = (arr, stops) => {  // как MC_nearer_: координаты (допуск 0,5 км), иначе город / район
+    if (arr.length < 2) return arr;
+    if (me) {
+      arr.forEach(x => { x.km = Infinity; stops(x).forEach(o => { const p = llPoint(o); if (p) x.km = Math.min(x.km, kmDist(me, p)); }); });
+      if (arr.every(x => isFinite(x.km))) { const b = Math.min(...arr.map(x => x.km)); return arr.filter(x => x.km - b <= AA.nearKm); }
     }
-    if (cand.length === 1) {
-      const x = cand[0];
-      return {cid: x.c.id, label: isFinite(x.km) ? `по пути · ${x.km < 10 ? x.km.toFixed(1).replace(".", ",") : Math.round(x.km)} км` : "тот же район"};
-    }
-  } else if (date) {
-    const idle = cand.filter(x => x.stops === 0);
-    if (idle.length) {
-      cand = idle;
-      if (cand.length === 1) return {cid: cand[0].c.id, label: "свободен"};
-    }
+    const hits = area0 ? arr.filter(x => stops(x).some(o => areaToken(o.address) === area0)) : [];
+    return hits.length ? hits : arr;
+  };
+  const room = cand.filter(x => !x.over), pool = room.length ? room : cand;
+  const skipped = room.length ? cand.filter(x => x.over && x.hit) : [];
+  const note = skipped.length ? " (" + skipped.map(x => "у " + courierGenSafe(x.c.name) + " уже " + x.stops + " т. · " + x.packs + " уп").join(", ") + ")" : "";
+  const mainOf = arr => arr.find(x => x.c.main) || arr[0];
+  const fmtKm = km => km < 10 ? (Math.round(km * 10) / 10).toFixed(1).replace(".", ",") : String(Math.round(km));
+  const titled = s => String(s || "").replace(/(^|[\s-])([а-яёa-z])/g, (m, p, ch) => p + ch.toUpperCase());
+  const way = pool.filter(x => x.hit);
+  if (way.length) {
+    const best = Math.min(...way.map(x => x.hit.km));
+    let w = way.filter(x => x.hit.km - best <= AA.tieKm);
+    if (w.length > 1) w = keepMin(w, x => x.stops);
+    if (w.length > 1) w = keepMin(w, x => x.packs);
+    if (w.length > 1) w = keepMin(w, x => Math.round(x.hit.km * 10));
+    const x = mainOf(w), lbl = String(x.hitO.cb || "").trim() || String(x.hitO.posting || "").trim();
+    return {cid: x.c.id, why: "route", label: "по пути с " + lbl + " (" + (x.hit.area ? titled(x.hit.area) : fmtKm(x.hit.km) + " км") + ")"};
   }
-  const minStops = Math.min(...cand.map(x => date ? x.stops : x.mine.length));
-  cand = cand.filter(x => (date ? x.stops : x.mine.length) === minStops);
-  if (cand.length === 1) return {cid: cand[0].c.id, label: "меньше заказов"};
-  const minPacks = Math.min(...cand.map(x => x.packs));
-  cand = cand.filter(x => x.packs === minPacks);
-  const pick = cand.find(x => x.c.main) || cand[0];
-  return {cid: pick.c.id, label: cand.length === 1 ? "меньше упаковок" : "основной"};
+  const LBL = {stops: "меньше точек в этот день", packs: "меньше упаковок в этот день", packs_all: "меньше упаковок", near: "ближе к его точкам", orders: "меньше заказов", main: "основной курьер"};
+  let steps;
+  if (date) {
+    let idle = pool.filter(x => x.stops === 0);
+    if (idle.length) {
+      if (idle.length > 1) idle = keepMin(idle, x => x.total);
+      if (idle.length > 1) idle = nearer(idle, x => x.mine);
+      return {cid: mainOf(idle).c.id, why: "idle", label: "свободен в этот день" + note};
+    }
+    steps = [["stops", x => x.stops], ["packs", x => x.packs], ["near", null], ["orders", x => x.total]];
+  } else steps = [["orders", x => x.total], ["packs_all", x => x.totalPacks]];
+  let c2 = pool;
+  for (const [why, f] of steps) {
+    if (c2.length < 2) break;
+    const before = c2.length;
+    c2 = f ? keepMin(c2, f) : nearer(c2, x => x.day);
+    if (c2.length === 1 && before > 1) return {cid: c2[0].c.id, why, label: LBL[why] + note};
+  }
+  return {cid: mainOf(c2).c.id, why: "main", label: LBL.main + note};
 }
 
 // Быстрый разбор сообщения дилера из WhatsApp / Telegram для формы «Новый заказ дилера»

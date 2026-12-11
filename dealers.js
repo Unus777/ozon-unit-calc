@@ -211,7 +211,7 @@ function openDealer(posting) {
   ].filter(Boolean).join("");
   const rec = live && typeof recommendCourier === "function" && typeof allKnownRows === "function" ? recommendCourier(r, allKnownRows(), courierList()) : null;
   const form = live ? `<form class="d-form" data-dform="${e(r.posting)}">
-  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}${isAssigned(r) && r.auto && typeof autoTag === "function" ? autoTag(r) : isAssigned(r) && r.manual && typeof manualTag === "function" ? manualTag() : ""}</span>${courierPicker(sel, r.date, {cur: curId, rec})}</div>
+  <div class="d-f"><span>Курьер${d.want && !isAssigned(r) ? ` · дилер просит: ${e(fixCourierName(d.want))}` : ""}${isAssigned(r) && r.auto && typeof autoTag === "function" ? autoTag(r) : isAssigned(r) && r.manual && typeof manualTag === "function" ? manualTag(r) : ""}</span>${courierPicker(!isAssigned(r) && !want && manyCouriers() ? "auto" : sel, r.date, {cur: curId, rec, auto: !isAssigned(r) && manyCouriers()})}</div>
   <div class="d-row2">${ADMIN() ? `<label class="d-f"><span>Цена курьеру, ₽</span><input name="delivery" inputmode="numeric" autocomplete="off" value="${num(r.delivery) || ""}" placeholder="${d.price ? Math.round(d.price) : "2500"}"></label>` : ""}
   <label class="d-f"><span>Дата доставки</span><input type="date" name="date" value="${dlIso(r.date)}"></label></div>
   <div class="sdock sd-col"><div class="sd-row"><button type="button" class="soft" data-close>Закрыть</button><button class="f1 m-go">${ic("send")}${isAssigned(r) ? "Сохранить" : "Отправить курьеру"}</button></div>${more ? `<div class="sd-sec">${more}</div>` : ""}</div>
@@ -233,9 +233,9 @@ ${!live && more ? `<div class="sdock sd-col"><div class="sd-sec">${more}</div></
 
 async function dlSubmit(f) {
   const posting = f.dataset.dform, r = DROWS.find(x => x.posting === posting) || DELIV[posting];
-  const cid = (f.querySelector("input[name=courier_id]:checked") || {}).value, cc = cById(cid);
-  if (!cc) { toast("Выберите курьера", true); return; }
-  const courier = cc.name;
+  const cid = (f.querySelector("input[name=courier_id]:checked") || {}).value, isAuto = cid === "auto", cc = isAuto ? null : cById(cid);
+  if (!cc && !isAuto) { toast("Выберите курьера", true); return; }
+  const courier = cc ? cc.name : "";
   const date = dlFromIso(f.elements.date.value);
   const delivery = f.elements.delivery ? String(f.elements.delivery.value || "").replace(/\D/g, "") : undefined;
   if (ADMIN() && !isAssigned(r) && !delivery) { toast("Укажите цену курьеру", true); f.elements.delivery.focus(); return; }
@@ -245,9 +245,11 @@ async function dlSubmit(f) {
     let row;
     if (!isAssigned(r) || cid !== cidOf(r)) {
       const ex = r.ver != null && r.ver !== "" ? {ver: r.ver, expect_cid: r.courier_id || ""} : {};
-      const out = await sheetApi({action: "dealer_send", key: DKEY(), posting, data: {courier_id: cid, courier, date, ...ex, ...(delivery !== undefined ? {delivery} : {})}});
+      const out = await sheetApi({action: "dealer_send", key: DKEY(), posting, data: {courier_id: cid, ...(courier ? {courier} : {}), date, ...ex, ...(delivery !== undefined ? {delivery} : {})}});
       row = out.row || out;
-      toast(out.pushed ? `Отправлено: ${courier} получил уведомление ✓` : `Передано ${courierDat(courier)} ✓`);
+      const who = courier || (row && isAssigned(row) ? rowCourierName(row) : "курьер");
+      const why = isAuto && row && row.auto_why ? ` (${row.auto_why})` : "";
+      toast(out.pushed ? `Отправлено: ${who} получил уведомление${why} ✓` : `Передано ${courierDat(who)}${why} ✓`);
     } else {
       const data = {date};
       if (delivery !== undefined) data.delivery = delivery;
