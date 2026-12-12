@@ -118,14 +118,55 @@ function dlWhen(r) {
   const day = r.date === dlDay(0) ? "сегодня" : r.date === dlDay(1) ? "завтра" : shortDate(r.date);
   return (d.deadline ? "до " : "") + day + (info.time ? ", " + info.time : "");
 }
+// «Назначить дату» прямо с карточки дилерского заказа без даты: дата и время, остальные поля заказа не трогаем
+const dlCanQuickDate = r => !!r && !!SCRIPT_URL && !!DKEY() && dlActive(r) && !r.date && /^DL-\d+$/.test(String(r.posting || "").trim());
+function openDlQuickDate(posting) {
+  const r = DROWS.find(x => x.posting === posting) || (DELIV || {})[posting];
+  if (!dlCanQuickDate(r)) { toast("Заказ изменился. Обновите список.", true); return; }
+  const time = deliveryDetails(r.comment).time || "";
+  $("sheetPanel").innerHTML = `<div class="grab"></div>
+    <div class="m-sh-head"><h2>Назначить дату · ${e(r.cb || posting)}</h2><button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
+    <form class="o-box o-form" data-dlquick="${e(posting)}">
+      <label>Дата доставки<input name="date" type="date" min="${dlIso(dlDay(0))}" required></label>
+      <label>Время<input name="time" value="${e(time)}" placeholder="Например: 10:00–12:00" maxlength="100"></label>
+      <button class="m-btn pri o-save">Сохранить дату</button>
+    </form>`;
+  sheetShow();
+  const inp = $("sheetPanel").querySelector('input[name="date"]');
+  if (inp) inp.focus();
+}
+async function dlQuickDateSubmit(f) {
+  const button = f.querySelector(".o-save");
+  if (!button || button.disabled) return;
+  const posting = f.dataset.dlquick, r = DROWS.find(x => x.posting === posting) || (DELIV || {})[posting];
+  if (!dlCanQuickDate(r)) { toast("Заказ изменился. Обновите список.", true); return; }
+  const date = dlFromIso(f.elements.date.value), time = f.elements.time.value.trim();
+  if (!date) { toast("Выберите дату", true); return; }
+  const data = {date};
+  if (time !== (deliveryDetails(r.comment).time || "")) data.comment = deliveryComment({...deliveryDetails(r.comment), time});  // время меняем только если его правили
+  button.disabled = true;
+  const label = button.innerHTML;
+  button.textContent = "Сохраняю…";
+  try {
+    const row = await sheetApi({action: "update", key: DKEY(), posting, data});
+    dlPut(row);
+    closeSheet();
+    toast("Дата доставки сохранена ✓");
+    if (ADMIN() && isAssigned(r) && typeof notifyCourier === "function") notifyCourier(posting, `Назначена дата доставки: ${date}${time ? " · " + time : ""}`);
+  } catch (err) {
+    button.disabled = false; button.innerHTML = label;
+    toast(isOldScript(err) ? "Скрипт таблицы ещё не обновлён — установите Dealers.gs" : err.message, true);
+  }
+}
 function dlCard(r, n) {
   const d = dealerOf(r), st = dlState(r), cash = dealerCash(r), [area, rest] = addrParts(r.address || "Адрес не указан");
   const flags = dlActive(r) ? dlFlags(r, d) : "";
   const noPrice = d.price == null || d.price === 0;
   const price = noPrice ? `<span class="d-price miss">${ic("alert", "s")}Сумма за доставку не указана</span>` : `<span class="d-price">Сумма за доставку <b>${rub(d.price)}</b></span>`;
   const pay = ADMIN() && num(r.pay) ? `<span class="d-pay">Курьеру <b>${rub(num(r.pay))}</b></span>` : "";
-  const act = dlActive(r) && !isAssigned(r) ? `<button type="button" class="m-btn pri sm" data-dsend="${e(r.posting)}">${ic("send")}Отправить курьеру</button>`
-    : cash && r.status === "Доставлен" && !cash.done ? `<button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("cash")}Наличные сданы</button>` : "";
+  const dateBtn = dlCanQuickDate(r) ? `<button type="button" class="m-btn tint sm" data-dquick="${e(r.posting)}">${ic("cal")}Назначить дату</button>` : "";
+  const act = dateBtn + (dlActive(r) && !isAssigned(r) ? `<button type="button" class="m-btn pri sm" data-dsend="${e(r.posting)}">${ic("send")}Отправить курьеру</button>`
+    : cash && r.status === "Доставлен" && !cash.done ? `<button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("cash")}Наличные сданы</button>` : "");
   return `<article class="o-card d-card st-${st.k}${flags || (noPrice && dlActive(r)) ? " d-attn" : ""}" data-dcard="${e(r.posting)}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
   <header class="o-card-h"><span class="o-cb">${e(r.cb || r.posting)}</span>${docMark(r.posting)}<span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span>${isAssigned(r) ? cChip(r) : ""}
   <span class="o-when ${!r.date && dlActive(r) ? "warn" : ""}">${ic("clock", "s")}${e(dlWhen(r))}</span></header>
@@ -493,10 +534,11 @@ function enterDealerMode() {
 }
 
 document.addEventListener("click", ev => {
-  const t = ev.target.closest && ev.target.closest("[data-dfilter],[data-dsend],[data-dcash],[data-dstatus],[data-dcard],[data-dreload],[data-dsync],[data-dlogout],[data-dnew],[data-dparse]");
+  const t = ev.target.closest && ev.target.closest("[data-dfilter],[data-dsend],[data-dquick],[data-dcash],[data-dstatus],[data-dcard],[data-dreload],[data-dsync],[data-dlogout],[data-dnew],[data-dparse]");
   if (!t) return;
   if (t.dataset.dfilter) { DL_FILTER = t.dataset.dfilter; drawDealers(true); return; }
   if (t.dataset.dsend) { ev.stopPropagation(); openDealer(t.dataset.dsend); setTimeout(() => document.querySelector(".d-form .m-go")?.scrollIntoView({block: "nearest", behavior: REDUCED() ? "auto" : "smooth"}), 320); return; }
+  if (t.dataset.dquick) { ev.stopPropagation(); openDlQuickDate(t.dataset.dquick); return; }
   if (t.dataset.dcash) { ev.stopPropagation(); dlCash(t.dataset.dcash, !!t.dataset.undo, t); return; }
   if (t.dataset.dstatus) { dlStatus(t.dataset.p, t.dataset.dstatus, t); return; }
   if (t.hasAttribute("data-dreload")) { loadDealers(); return; }
@@ -525,10 +567,10 @@ document.addEventListener("keydown", ev => {
   if (c && (ev.key === "Enter" || ev.key === " ") && ev.target === c) { ev.preventDefault(); openDealer(c.dataset.dcard); }
 });
 document.addEventListener("submit", ev => {
-  const f = ev.target.closest && ev.target.closest("form[data-dform], form[data-dcreate]");
+  const f = ev.target.closest && ev.target.closest("form[data-dform], form[data-dcreate], form[data-dlquick]");
   if (!f) return;
   ev.preventDefault(); ev.stopPropagation();
-  if (f.hasAttribute("data-dcreate")) dlCreateSubmit(f); else dlSubmit(f);
+  if (f.hasAttribute("data-dlquick")) dlQuickDateSubmit(f); else if (f.hasAttribute("data-dcreate")) dlCreateSubmit(f); else dlSubmit(f);
 }, true);
 document.addEventListener("input", ev => {
   if (ev.target.id === "dFind") { DL_FIND = ev.target.value; drawDealers(); }

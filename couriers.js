@@ -359,10 +359,11 @@ function nowHtml() {
   const stat = (v, t) => `<div><b>${v}</b><span>${t}</span></div>`;
   const cards = list.map((c, n) => {
     const w = whereOf(c.id) || {}, latest = w.latest, on = isOnline(latest), s = courierStats(c);
+    const fr = geoFresh(latest, Date.now()), act = courierActivity(Object.values(DELIV || {}), c.id, courierList(), todayStr());
     const total = s.active + s.doneToday, pct = total ? s.doneToday / total : 0;
     const batt = latest && latest.battery != null ? Math.round(latest.battery * 100) : null;
     return `<section class="m-card m-rashad c-card" style="--cc:${e(c.color)};--i:${n}">
-    <div class="m-rh"><span class="m-ava cc ${on ? "on" : ""}">${e(c.name.slice(0, 1))}</span><div class="grow"><b>${e(c.name)}${c.active === false ? ' <small class="c-off">отключён</small>' : ""}</b><span class="${on ? "m-on" : ""}">${e(geoSeenText(latest, Date.now()))}</span></div>
+    <div class="m-rh"><span class="m-ava cc ${on ? "on" : ""}">${e(c.name.slice(0, 1))}</span><div class="grow"><b>${e(c.name)}${c.active === false ? ' <small class="c-off">отключён</small>' : ""}</b><span class="gf-line gf-${fr.level}${on ? " m-on" : ""}">${geoDotHtml(fr.level)}${e(fr.stamp)}${latest && latest.acc != null ? " · ±" + e(latest.acc) + " м" : ""}</span><span class="gf-act ${act.kind}">${e(act.text)}</span></div>
     ${batt != null ? `<span class="m-batt ${batt < 20 ? "low" : ""}" title="Заряд телефона"><i style="--b:${batt}"></i>${batt}%</span>` : ""}</div>
     <div class="m-prog"><div class="m-prog-h"><span>Сегодня</span><b>${s.doneToday} из ${total} доставлено</b></div><div class="m-bar"><i style="--p:${pct}"></i></div></div>
     <div class="m-rstats">${stat(s.accepted, "принял")}${stat(s.agreed, "согласовал")}${stat(s.enroute, "в пути")}${stat(s.onsite, "на месте")}${stat(kgText(s.kg).replace("~", ""), "в машине")}</div>

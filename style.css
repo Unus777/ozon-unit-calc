@@ -953,3 +953,7 @@ button.crow-hit{gap:8px}
 @media(prefers-reduced-motion:reduce){.docv,.docv-img,.docv-pdf{animation:none}}
 .steps span{display:grid;place-items:center;text-align:center}
 .pt .pa .btn-done{white-space:normal;height:auto;min-height:44px}
+
+/* карточка заказа на карте: «Согласовал / Изменить» всегда на виду рядом с главным шагом */
+.mc-a2 button{min-width:0;height:auto;min-height:48px;padding:6px 8px;white-space:normal;line-height:1.15;overflow:hidden}
+.mc-a2 .btn-done{width:100%}

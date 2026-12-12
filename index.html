@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=52">
-<link rel="stylesheet" href="manager.css?v=12">
+<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="manager.css?v=13">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -223,13 +223,13 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=50"></script>
+<script src="config.js?v=51"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=8"></script>
-<script src="couriers.js?v=5"></script>
+<script src="dealers.js?v=9"></script>
+<script src="couriers.js?v=7"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -815,6 +815,7 @@ const seenShort = latest => !latest || !latest.ts ? "нет связи" : isOnli
 // Верхняя плашка, чипы курьеров на карте и их метки с треком за сегодня
 function drawCouriersLive() {
   const list = courierList().filter(c => c.active !== false || whereOf(c.id)), now = Date.now();
+  const rows = Object.values(DELIV || {}), today = todayStr();
   const on = list.filter(c => isOnline((whereOf(c.id) || {}).latest));
   if ($("presenceTxt")) {
     $("presenceTxt").innerHTML = list.length > 1 ? `Курьеры<span class="m-pr-x"> · ${on.length ? e(on.length + " в сети") : "нет в сети"}</span>`
@@ -822,22 +823,23 @@ function drawCouriersLive() {
     $("presence").classList.toggle("off", !on.length);
   }
   if ($("mapCouriers")) $("mapCouriers").innerHTML = list.map(c => {
-    const l = (whereOf(c.id) || {}).latest, o = isOnline(l);
-    return `<button type="button" class="m-rchip${MAPF === c.id ? " sel" : ""}" data-cfly="${e(c.id)}" aria-label="Показать ${e(c.name)} на карте" style="--cc:${e(c.color)}"><span class="m-ava sm cc ${o ? "on" : ""}">${e(c.name.slice(0, 1))}</span><span><b>${e(c.name)}</b><small>${e(l?.ts ? "Геопозиция: " + geoSeenText(l, now).split(" · ").slice(1).join(" · ") : geoSeenText(l, now))}</small></span></button>`;
+    const l = (whereOf(c.id) || {}).latest, o = isOnline(l), fr = geoFresh(l, now), act = courierActivity(rows, c.id, list, today);
+    return `<button type="button" class="m-rchip gf-${fr.level}${MAPF === c.id ? " sel" : ""}" data-cfly="${e(c.id)}" aria-label="Показать ${e(c.name)} на карте. ${e(fr.stamp)}. ${e(act.text)}" style="--cc:${e(c.color)}"><span class="m-ava sm cc ${o ? "on" : ""}">${e(c.name.slice(0, 1))}</span><span><b>${e(c.name)}</b><small class="gf-line">${geoDotHtml(fr.level)}${e(fr.stamp)}</small><small class="gf-act ${act.kind}">${e(act.text)}</small></span></button>`;
   }).join("");
   if (!OMAP || !OMAP.getSource) return;
   CPINS.forEach(m => m.remove());
   CPINS = [];
   courierList().forEach(c => {
     const w = whereOf(c.id) || {}, latest = w.latest, o = isOnline(latest), show = MAPF === "all" || MAPF === c.id;
+    const fr = geoFresh(latest, now), act = courierActivity(rows, c.id, courierList(), today);
     const track = show ? todayTrack(w.track || [], now).map(p => [p.lng, p.lat]) : [];
     const src = OMAP.getSource(ensureTrack(c.id, c.color));
     if (src) src.setData(track.length > 1 ? {type: "Feature", geometry: {type: "LineString", coordinates: track}} : {type: "FeatureCollection", features: []});
     if (!show || !latest || latest.lat == null || latest.lng == null) return;
     const el = document.createElement("div");
-    el.className = "rashad-m cc" + (o ? " on" : "");
+    el.className = "rashad-m cc gf-" + fr.level + (o ? " on" : "");
     el.style.setProperty("--cc", c.color);
-    el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">${e(c.name.slice(0, 1))}</span><span class="rm-tag">${e(c.name + " · GPS " + geoSeenText(latest, now).split(" · ")[1])}</span>`;
+    el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">${e(c.name.slice(0, 1))}</span><span class="rm-tag">${e(c.name + " · " + (act.short ? act.short + " · " : "") + fr.short)}</span>`;
     CPINS.push(new maplibregl.Marker({element: el, anchor: "center"}).setLngLat([latest.lng, latest.lat]).addTo(OMAP));
   });
 }

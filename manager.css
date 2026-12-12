@@ -1148,3 +1148,21 @@ body[data-view="courier"] .m-courier #cTeam>.c-auto,body[data-view="courier"] .m
 .m-doc-st i{width:16px;height:16px;border-radius:50%;border:2px solid var(--acc-bg);border-top-color:var(--acc);animation:spin .8s linear infinite}
 .m-doc-f input[type=file]{padding:10px;border-radius:12px;background:var(--acc-bg);color:var(--fg);font-size:14px}
 @media(prefers-reduced-motion:reduce){.m-doc-st i{animation:none}}
+
+/* ---------- геопозиция курьеров у менеджера: свежесть и текущий этап ---------- */
+.gf-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--mut2);flex:0 0 auto}
+.gf-dot.gf-fresh{background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 22%,transparent)}
+.gf-dot.gf-stale{background:#E8960C;box-shadow:0 0 0 3px rgba(232,150,12,.22)}
+.gf-dot.gf-old,.gf-dot.gf-none{background:var(--mut2)}
+.m-rchip .gf-line{color:var(--ink2,var(--fg));font-weight:600}
+.m-rchip.gf-fresh .gf-line{color:var(--green)}
+.m-rchip.gf-stale .gf-line{color:#B8730A}
+.m-rchip .gf-act{font-weight:650}
+.m-rchip .gf-act.onsite,.m-rchip .gf-act.enroute,.m-rh .gf-act.onsite,.m-rh .gf-act.enroute{color:var(--acc)}
+.m-rh .grow>span{display:block}
+.m-rh .gf-line.gf-fresh{color:var(--green);font-weight:600}
+.m-rh .gf-line.gf-stale{color:#B8730A;font-weight:600}
+.m-rh .gf-act{margin-top:2px;font-weight:650}
+.rashad-m.gf-stale .rm-tag{background:#E8960C;color:#fff}
+.rashad-m.gf-old .rm-tag,.rashad-m.gf-none .rm-tag{background:#6B7A90;color:#fff}
+.rashad-m.gf-fresh .rm-tag{background:#12A150;color:#fff}
