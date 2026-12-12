@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -116,7 +116,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=49"></script>
+<script src="config.js?v=50"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -165,7 +165,7 @@ function telOf(r) {
   const ext = r.ext ? String(r.ext).replace(/\D/g, "").padStart(4, "0") : "";  // добавочный Ozon — 4 цифры, таблица теряла ведущий ноль
   return {tel: digits ? `tel:+${digits}${ext ? "," + ext : ""}` : "", ext};
 }
-const unloadText = r => r.unload === "Нет" ? "Без разгрузки" : r.unload ? r.unload : "—";
+const unloadText = r => r.unload === "Нет" ? "Без разгрузки" : deliveryUnloadText(r.unload);
 const whenText = r => { const t = deliveryDetails(r.comment).time || (agreementOf(r) || {}).slot; return [r.date === todayStr() ? "Сегодня" : r.date, t].filter(Boolean).join(" ") || r.status; };
 const isPpz = r => isFbsSheetRow(r);
 
@@ -180,11 +180,19 @@ function stepsHtml(r) {
   const n = courierNotes(r.courier_comment);
   const done = r.status === "Доставлен";
   const flags = [isAccepted(r), !!n.enroute, !!n.onsite, done];
-  const labels = [["got", "Получен"], ["go", "В пути"], ["here", "На месте"], ["done", "Вручён"]];
-  const closed = done || r.status === "Отменён";
+  const labels = ["Получен", "В пути", "На месте", "Вручён"];
+  const current = flags.lastIndexOf(true);
   const p = flags.filter(Boolean).length;
-  return `<div class="steptrack" style="--p:${p}" aria-hidden="true"><i></i></div><div class="steps" role="group" aria-label="Этап доставки">${labels.map(([k, lab], i) =>
-    `<button type="button" class="${flags[i] ? "on" : ""}" data-step="${k}" aria-pressed="${flags[i]}" ${closed ? "disabled" : ""}>${lab}</button>`).join("")}</div>`;
+  return `<div class="steptrack" style="--p:${p}" aria-hidden="true"><i></i></div><div class="steps" role="group" aria-label="Этап доставки">${labels.map((lab, i) =>
+    `<span class="${flags[i] ? "on" : ""}"${i === current ? ' aria-current="step"' : ""}>${lab}</span>`).join("")}</div>`;
+}
+function nextDeliveryAction(r) {
+  if (r.status === "Доставлен" || r.status === "Отменён") return "";
+  const notes = courierNotes(r.courier_comment);
+  const [step, label] = notes.onsite ? ["done", "Подтвердить вручение"]
+    : notes.enroute ? ["here", "Я на месте"]
+    : isAccepted(r) ? ["go", "Я выехал"] : ["got", "Принять заказ"];
+  return `<button type="button" class="ok full btn-done" data-step="${step}">${ic("check")}${label}</button>`;
 }
 // Возврат: забрать плитку у клиента. Сначала звонок клиенту, цена — по договорённости (курьер пишет свою).
 function retPriceHtml(r, ret) {
@@ -257,7 +265,7 @@ ${done ? `<div class="done-line">${ic("checkc")}Доставлен${r.delivered_
 ${calls.join("")}
 <button type="button" class="${a ? "soft" : "tint"} full btn-agree" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить согласование" : "Согласовал доставку"}</button>
 <a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>
-<button type="button" class="ok btn-done" data-done="${e(r.posting)}">${ic("check")}Доставлено</button>
+${nextDeliveryAction(r)}
 ${isReturnRow(r) ? "" : `<button type="button" class="ghost full" data-transfer="${e(r.posting)}">${ic("swap")}${tr ? "Изменить запрос передачи" : "Передать другому курьеру"}</button>`}</div>`}
 </div>`;
 }
@@ -688,9 +696,6 @@ function mcardHtml(r, n) {
   let foreman = "";
   try { foreman = foremanPhone(info.foreman); } catch {}
   const call = tel || (foreman ? "tel:" + foreman : "");
-  const fresh = r.status === "Новый" && !isAccepted(r) && !ackGet()[r.posting];
-  const second = fresh ? `<button type="button" class="ok" data-maccept="${e(r.posting)}">${ic("check")}Принял</button>`
-    : `<button type="button" class="${a ? "soft" : "tint"}" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить" : "Согласовал"}</button>`;
   return `<div class="order mc ${stCls(r)}" data-posting="${e(r.posting)}">
 <div class="mc-h"><span class="mc-n">${n}</span><div class="grow"><div class="mc-k"><span class="mc-st">${e(stText(r))}</span><span class="num">${e(shortDate(whenText(r)))}</span></div>
 <div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")}${kg ? " · ~" + kg + " кг" : ""}</div></div>
@@ -704,7 +709,7 @@ ${cashBlock(r)}
 ${stepsHtml(r)}
 <div class="mc-a1${call ? "" : " one"}">${call ? `<a class="btn ghost mc-call" href="${e(call)}">${ic("phone")}${tel ? "Позвонить" : "Прорабу"}</a>` : ""}
 <a class="btn mc-go" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Поехать</a></div>
-<div class="mc-a2${second ? "" : " one"}">${second}<button type="button" class="${fresh ? "soft" : "ok"}" data-done="${e(r.posting)}">${ic("check")}Доставлено</button></div>
+<div class="mc-a2 one">${nextDeliveryAction(r)}</div>
 </div>`;
 }
 function stopHtml(r, n, leg) {
@@ -787,7 +792,7 @@ matchMedia("(min-width: 1100px)").addEventListener("change", () => { if (TAB ===
 $("mapbox").addEventListener("click", ev => {
   if (ev.target.closest("[data-route]")) return;  // обработает #app: выбор Навигатор / Карты
   if (ev.target.closest("a")) return;  // «Позвонить» — обычная ссылка
-  const t = ev.target.closest("[data-mpick], [data-mmore], [data-mclose], [data-mtoggle], [data-mfit], [data-mme], [data-maccept]");
+  const t = ev.target.closest("[data-mpick], [data-mmore], [data-mclose], [data-mtoggle], [data-mfit], [data-mme]");
   if (!t) return;
   if (t.dataset.mpick) { pickStop(t.dataset.mpick); return; }
   if (t.dataset.mmore) { openCSheet(t.dataset.mmore); return; }
@@ -795,13 +800,7 @@ $("mapbox").addEventListener("click", ev => {
   if (t.hasAttribute("data-mtoggle")) { if (!t.dataset.dragged) setSheet(MS_STATE === "open" ? "peek" : "open"); return; }
   if (t.hasAttribute("data-mfit")) { SEL = null; setSheet("peek"); drawMap(); fitAll(true); return; }
   if (t.hasAttribute("data-mme")) { locate(true); return; }
-  if (t.dataset.maccept) {  // тот же «Принял», что на экране тревоги: в телефоне сразу, в таблице — строкой в комментарии курьера
-    t.disabled = true;
-    acceptOrder(t.dataset.maccept);
-    appBadge(ROWS.filter(r => !isPpz(r) && r.status === "Новый" && !isAccepted(r) && !ackGet()[r.posting]).length);
-    toast("Принято ✓ Владелец увидит «Принял»");
-    drawMap();
-  }
+
 });
 
 function openRouteSheet(posting) {
@@ -1160,7 +1159,7 @@ document.addEventListener("submit", async ev => {
 async function setTrip(posting, kind) {
   const r = ROWS.find(x => x.posting === posting);
   if (!r || isPpz(r) || r.status === "Доставлен" || r.status === "Отменён") return;
-  if (kind === "got") { if (!isAccepted(r)) acceptOrder(posting); return; }
+  if (kind === "got") { if (!isAccepted(r)) await acceptOrder(posting); return; }
   if (!isAccepted(r)) await acceptOrder(posting);
   const cur = ROWS.find(x => x.posting === posting) || r;
   const notes = courierNotes(cur.courier_comment);
@@ -1180,7 +1179,8 @@ $("app").addEventListener("click", ev => {
     const posting = (step.closest("[data-posting]") || {}).dataset?.posting;
     if (!posting) return;
     if (step.dataset.step === "done") { openDoneModal(posting, step); return; }
-    setTrip(posting, step.dataset.step).catch(err => toast(err.message, true));
+    step.disabled = true;
+    setTrip(posting, step.dataset.step).catch(err => toast(err.message, true)).finally(() => { step.disabled = false; });
     return;
   }
   const ag = ev.target.closest("[data-agree]");
@@ -1223,10 +1223,7 @@ $("app").addEventListener("click", ev => {
     sendReminder(posting, KEY).catch(err => toast(err.message, true));
     return;
   }
-  const b = ev.target.closest("[data-done]");
-  if (!b) return;
-  const post = b.dataset.done || b.closest(".order").dataset.posting;
-  openDoneModal(post, b);
+
 });
 $("app").addEventListener("keydown", ev => {
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-card]")) { ev.preventDefault(); openCSheet(ev.target.dataset.posting); }

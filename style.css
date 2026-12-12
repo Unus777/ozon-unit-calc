@@ -712,9 +712,9 @@ button:focus-visible,a:focus-visible,.crow:focus-visible,[tabindex]:focus-visibl
 .fbs-all button { flex: 1 1 140px; }
 #orders > .fbs-wrap { grid-column: 1 / -1; }
 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 16px 0}
-.steps button{min-height:40px;height:auto;padding:6px 4px;border-radius:12px;background:var(--soft);color:var(--mut);font-size:12px;font-weight:650;box-shadow:inset 0 0 0 1px var(--line);white-space:normal;line-height:1.2}
-.steps button.on{background:var(--acc);color:#fff;box-shadow:none}
-.steps button:disabled{opacity:1}
+.steps span{min-height:40px;height:auto;padding:6px 4px;border-radius:12px;background:var(--soft);color:var(--mut);font-size:12px;font-weight:650;box-shadow:inset 0 0 0 1px var(--line);white-space:normal;line-height:1.2}
+.steps span.on{background:var(--acc);color:#fff;box-shadow:none}
+.steps span:disabled{opacity:1}
 .nextk{margin:12px 16px 0;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--acc)}
 .find{display:flex;align-items:center;gap:8px;height:48px;margin:0 0 12px;padding:0 14px;border-radius:16px;background:var(--card);box-shadow:var(--sh1),inset 0 0 0 1px var(--line)}
 .find input{height:40px;padding:0;background:transparent!important;box-shadow:none!important}
@@ -727,10 +727,10 @@ button:focus-visible,a:focus-visible,.crow:focus-visible,[tabindex]:focus-visibl
 .omap .maplibregl-ctrl-attrib,.omap .maplibregl-ctrl-logo{display:none!important}
 @media(min-width:1100px){#omap{height:340px}#omapBox{grid-column:1/-1}}
 @media(prefers-reduced-motion:no-preference){
-  .steps button{transition:background .25s,color .25s,transform .12s}
+  .steps span{transition:background .25s,color .25s,transform .12s}
   .hero .big{animation:rise .45s cubic-bezier(.2,.8,.2,1) both}
 }
-@media(prefers-reduced-motion:reduce){.steps button,.hero .big,.pin{animation:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.steps span,.hero .big,.pin{animation:none;transition:none}}
 body.fbs-preview { padding-left: 0 !important; }
 body.fbs-preview main { max-width: 1120px; }
 
@@ -817,7 +817,7 @@ body.maptab .netbar{position:fixed;top:calc(var(--bar-h) + env(safe-area-inset-t
 .pt .pa.calls-0>.btn-done,.pt .pa.calls-1>.btn-done{grid-column:1/-1}
 .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 16px 0}
 .mc .steps{margin:12px 0 0}
-.steps button{min-height:48px;height:auto;padding:6px 2px;border-radius:14px;font-size:13px}
+.steps span{min-height:48px;height:auto;padding:6px 2px;border-radius:14px;font-size:13px}
 .facts span{font-size:12px}
 .facts b{font-size:16px}
 div.crow{width:100%;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;background:var(--card);box-shadow:var(--sh2),inset 0 0 0 1px var(--line);border-radius:20px;min-height:64px;margin-bottom:8px}
@@ -917,3 +917,6 @@ button.crow-hit{gap:8px}
 .sitem{min-height:48px}
 .sheet-panel>button.text.wide{min-height:44px}
 .sitem>.ic{width:20px;height:20px;flex:0 0 20px}
+
+.steps span{display:grid;place-items:center;text-align:center}
+.pt .pa .btn-done{white-space:normal;height:auto;min-height:44px}

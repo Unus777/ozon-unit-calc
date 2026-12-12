@@ -452,6 +452,13 @@ function todayTrack(rows, now) {
   const day = mskDay(now || Date.now());
   return (rows || []).filter(p => p && p.lat != null && p.lng != null && mskDay(p.ts) === day);
 }
+function deliveryUnloadText(value) {
+  const raw = String(value || "").trim();
+  const [code, ...details] = raw.split(/,\s*/);
+  const label = {delivery_default: "Стандартная доставка", lift: "Лифт", stairs: "Лестница", none: "Без разгрузки"}[code];
+  return label ? [label, ...details].join(" · ") : raw || "—";
+}
+
 function geoSeenText(point, now) {
   if (!point || !point.ts) return "Нет данных о местоположении";
   const ts = Number(point.ts), age = Math.max(0, (now || Date.now()) - ts);

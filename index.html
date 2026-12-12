@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 <link rel="stylesheet" href="manager.css?v=11">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
@@ -224,13 +224,13 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=49"></script>
+<script src="config.js?v=50"></script>
 <script src="fbs.js?v=40"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
 <script src="dealers.js?v=7"></script>
-<script src="couriers.js?v=5"></script>
+<script src="couriers.js?v=6"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -287,7 +287,7 @@ let FBS_PENDING_CB = null;
 function unloadText(prr) {
   const floor = prr && prr.floor ? `, эт. ${prr.floor}` : "";
   if (!prr || !prr.code || prr.code === "none") return "Нет";  // Ozon шлёт "none", когда подъём не заказан
-  return ({lift: "Лифт", stairs: "Лестница"})[prr.code] ? ({lift: "Лифт", stairs: "Лестница"})[prr.code] + floor : prr.code + floor;
+  return deliveryUnloadText(prr.code + floor);
 }
 
 // Ozon отдаёт related_postings объектом {related_posting_numbers}, не массивом. .join по объекту ронял отправку.
@@ -729,7 +729,8 @@ function drawOwnerMap() {
   const lls = groups.flatMap(g => (g.start ? [g.start] : []).concat(g.stops.map(p => p.ll)));
   const all = lls.concat(toSend.map(x => x.ll), done.map(x => x.ll));
   const who = MAPF !== "all" ? courierGen(courierName0(MAPF)) : many ? "курьеров" : courierGen(mainCourier());
-  $("omapMeta").innerHTML = stops.length ? `<b>${plural(stops.length, "остановка", "остановки", "остановок")}</b> сегодня у ${e(who)}` : `Сегодня у ${e(who)} нет точек с координатами`;
+  const undated = stops.filter(({r}) => !r.date).length;
+  $("omapMeta").textContent = `Остановки у ${who}: сегодня ${stops.length - undated} · без даты ${undated}`;
   const cnt = id => ownerStopsAll().filter(x => x.cid === id).length;
   $("legend").innerHTML = (many ? `<span class="m-cleg" role="group" aria-label="Курьеры на карте"><button type="button" data-mapf="all" aria-pressed="${MAPF === "all"}">Все</button>${list.filter(c => c.active !== false || cnt(c.id)).map(c =>
     `<button type="button" data-mapf="${e(c.id)}" aria-pressed="${MAPF === c.id}" style="--cc:${e(c.color)}"><i></i>${e(c.name)}<em>${cnt(c.id)}</em></button>`).join("")}</span>` : "")
@@ -822,7 +823,7 @@ function drawCouriersLive() {
   }
   if ($("mapCouriers")) $("mapCouriers").innerHTML = list.map(c => {
     const l = (whereOf(c.id) || {}).latest, o = isOnline(l);
-    return `<button type="button" class="m-rchip${MAPF === c.id ? " sel" : ""}" data-cfly="${e(c.id)}" aria-label="Показать ${e(c.name)} на карте" style="--cc:${e(c.color)}"><span class="m-ava sm cc ${o ? "on" : ""}">${e(c.name.slice(0, 1))}</span><span><b>${e(c.name)}</b><small>${e(list.length > 1 ? seenShort(l) : geoSeenText(l, now))}</small></span></button>`;
+    return `<button type="button" class="m-rchip${MAPF === c.id ? " sel" : ""}" data-cfly="${e(c.id)}" aria-label="Показать ${e(c.name)} на карте" style="--cc:${e(c.color)}"><span class="m-ava sm cc ${o ? "on" : ""}">${e(c.name.slice(0, 1))}</span><span><b>${e(c.name)}</b><small>${e(l?.ts ? "Геопозиция: " + geoSeenText(l, now).split(" · ").slice(1).join(" · ") : geoSeenText(l, now))}</small></span></button>`;
   }).join("");
   if (!OMAP || !OMAP.getSource) return;
   CPINS.forEach(m => m.remove());
@@ -836,7 +837,7 @@ function drawCouriersLive() {
     const el = document.createElement("div");
     el.className = "rashad-m cc" + (o ? " on" : "");
     el.style.setProperty("--cc", c.color);
-    el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">${e(c.name.slice(0, 1))}</span><span class="rm-tag">${e(c.name + " · " + seenShort(latest))}</span>`;
+    el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">${e(c.name.slice(0, 1))}</span><span class="rm-tag">${e(c.name + " · GPS " + geoSeenText(latest, now).split(" · ")[1])}</span>`;
     CPINS.push(new maplibregl.Marker({element: el, anchor: "center"}).setLngLat([latest.lng, latest.lat]).addTo(OMAP));
   });
 }
@@ -1079,9 +1080,10 @@ function orderCard(p, i, n = 0, o) {
   const info = d ? deliveryDetails(d.comment) : {};
   const time = d ? (info.time || (agreementOf(d) || {}).slot || "") : "";
   const when = d ? (d.date && d.date !== todayStr() ? shortDate(d.date) + (time ? ", " + time : "") : time || (d.date ? "" : "без даты")) : ozWindow(p).replace(/ МСК$/, "");
-  const unload = d ? d.unload : unloadText(p.prr_option);
+  const unload = d ? (d.unload ? deliveryUnloadText(d.unload) : "") : unloadText(p.prr_option);
   const m = orderMoney(p, d, PRICES, ozPayCache());
-  const act = primaryActions(p, i);
+  const dateAction = canScheduleDate(p, d) ? `<button type="button" class="m-btn tint" data-quick-date="${e(p.posting_number)}">${ic("cal")}Назначить дату</button>` : "";
+  const act = dateAction + primaryActions(p, i);
   return `<article class="o-card st-${st.cat}${o.late ? " late" : ""}" data-card="${i}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
     <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
     <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
@@ -1092,6 +1094,28 @@ function orderCard(p, i, n = 0, o) {
   </article>`;
 }
 
+
+function canScheduleDate(p, row) {
+  return !!(p && row && ADMIN() && SCRIPT_URL && !isFbs(p) && !row.date
+    && ["Новый", "Согласован"].includes(row.status)
+    && !["cancelled", "delivered"].includes(p.status));
+}
+
+function openQuickDate(posting) {
+  const row = DELIV[posting];
+  if (!canScheduleDate(ORDERS.find(p => p.posting_number === posting), row)) return;
+  const today = todayIso();
+  const time = deliveryDetails(row.comment).time;
+  $("sheetPanel").innerHTML = `<div class="grab"></div>
+    <div class="m-sh-head"><h2>Назначить дату · ${e(row.cb || posting)}</h2><button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
+    <form class="o-box o-form" data-quick-date-form="${e(posting)}">
+      <label>Дата доставки<input name="date" type="date" min="${today}" required></label>
+      <label>Время<input name="time" value="${e(time)}" placeholder="Например: 10:00–12:00" maxlength="100"></label>
+      <button class="m-btn pri o-save">Сохранить дату</button>
+    </form>`;
+  sheetShow();
+  $("sheetPanel").querySelector('input[name="date"]').focus();
+}
 
 function primaryActions(p, i) {
   if (isFbs(p) || !ADMIN() || !SCRIPT_URL) return "";
@@ -1221,7 +1245,7 @@ function infoBlock(p, d) {
     ${row("pin", "Адрес", e((d && d.address) || a.address_tail || a.city || "—"), a.comment ? "Покупатель: " + e(a.comment) : "")}
     ${row("cal", "Когда", e(d ? whenLine(d, info, agreementOf(d)) : ozWindow(p) || "—"), d && ozWindow(p) ? "Окно Ozon: " + e(ozWindow(p)) : "")}
     ${row("box", "Груз", e(d && d.packs ? d.packs : fmtLine(p)), kgText(orderKg(p)))}
-    ${row("lift", "Разгрузка", e(d ? d.unload || "Нет" : unloadText(p.prr_option)))}
+    ${row("lift", "Разгрузка", e(d ? deliveryUnloadText(d.unload || "Нет") : unloadText(p.prr_option)))}
     ${row("user", "Получатель", e(name), phone ? e(phone) + (d.ext ? " · доб. " + e(d.ext) : "") : "")}
     ${info.foreman ? row("phone", "Прораб", e(info.foreman)) : ""}
     ${info.note ? row("note", "Пометка для курьера", e(info.note)) : ""}
@@ -1778,18 +1802,32 @@ async function saveEditCbModal() {
   if (!raw) { toast("Введите номер ЦБ!", true); return; }
   const posting = ACTIVE_EDIT_POSTING;
   const order = ORDERS.find(x => x.posting_number === posting);
-  closeEditCbModal();
-  if (order && isFbs(order)) { await commitFbsCb(order, raw, false); return; }
-  const newCb = /^\d+$/.test(raw) ? `ЦБ-${raw}` : raw.toUpperCase().replace(/^ЦБ\s*-?\s*/, "ЦБ-");
-  toast("Сохраняю ЦБ…");
-  try {
-    const r = await sheetApi({action: "update", key: ADMIN(), posting, data: {cb: newCb}});
-    DELIV[posting] = r;
-    drawOrders();
-    toast(`Номер ЦБ изменён на ${newCb} ✓`);
-  } catch (err) {
-    toast("Ошибка: " + err.message, true);
-  }
+  if (!posting || $("modal-cb-save").disabled) return;
+  const button = $("modal-cb-save");
+  button.disabled = true;
+  for (const id of ["modal-cb-close", "modal-cb-cancel", "modal-cb-val"]) $(id).disabled = true;
+  await busyBtn(button, async () => {
+    if (order && isFbs(order)) {
+      if (await commitFbsCb(order, raw, false)) closeEditCbModal();
+      return;
+    }
+    const newCb = /^\d+$/.test(raw) ? `ЦБ-${raw}` : raw.toUpperCase().replace(/^ЦБ\s*-?\s*/, "ЦБ-");
+    toast("Сохраняю ЦБ…");
+    try {
+      const r = await sheetApi({action: "update", key: ADMIN(), posting, data: {cb: newCb}});
+      DELIV[posting] = r;
+      drawOrders();
+      closeEditCbModal();
+      if (!$("sheet").hidden) reopen(posting);
+      toast(`Номер ЦБ изменён на ${newCb} ✓`);
+    } catch (err) {
+      toast("Ошибка: " + err.message, true);
+    }
+  }).finally(() => {
+    button.disabled = false;
+    for (const id of ["modal-cb-close", "modal-cb-cancel", "modal-cb-val"]) $(id).disabled = false;
+    if (!$("modal-edit-cb").hidden) $("modal-cb-val").focus();
+  });
 }
 async function commitFbsCb(posting, raw, force) {
   const group = fbsSiblings(posting, ORDERS);
@@ -1803,7 +1841,7 @@ async function commitFbsCb(posting, raw, force) {
     const msg = "В отправлениях уже разные ЦБ. Ничего не заменено — выберите номер.";
     $("fbsLive").textContent = msg;
     toast(msg, true);
-    return;
+    return true;
   }
   try {
     const res = await persistSharedCb({
@@ -1816,6 +1854,7 @@ async function commitFbsCb(posting, raw, force) {
     drawOrders();
     $("fbsLive").textContent = fbsCbSavedText(res);
     toast(fbsCbSavedText(res));
+    return true;
   } catch (err) {
     $("fbsLive").textContent = err.message;
     toast(err.message, true);
@@ -1925,6 +1964,8 @@ $("app").addEventListener("click", ev => {
   if (t) { OTAB = t.dataset.otab; if (FIND || !$("searchBox").hidden) { FIND = ""; $("find").value = ""; $("searchBox").hidden = true; $("searchBtn").setAttribute("aria-expanded", "false"); } drawOrders(true); scrollTo({top: 0}); return; }
   const focus = ev.target.closest("[data-focus]");
   if (focus) { OTAB = focus.dataset.focus; drawOrders(true); if (OTAB !== "today") scrollTo({top: 0, behavior: REDUCED() ? "auto" : "smooth"}); else document.querySelector(".o-sec")?.scrollIntoView({block: "start", behavior: REDUCED() ? "auto" : "smooth"}); return; }
+  const dateButton = ev.target.closest("[data-quick-date]");
+  if (dateButton) { openQuickDate(dateButton.dataset.quickDate); return; }
   const mo = ev.target.closest("[data-more]");
   if (mo) { openSheet(+mo.dataset.more); return; }
   const ss = ev.target.closest("[data-sendsheet]");
@@ -2181,6 +2222,33 @@ $("app").addEventListener("input", ev => {
   if (ev.target.name === "date") f.querySelectorAll("[data-day]").forEach(b => b.setAttribute("aria-pressed", b.dataset.day === ev.target.value));
 });
 $("app").addEventListener("submit", async ev => {
+  const dateForm = ev.target.closest("form[data-quick-date-form]");
+  if (dateForm) {
+    ev.preventDefault();
+    const button = dateForm.querySelector(".o-save");
+    if (button.disabled) return;
+    const posting = dateForm.dataset.quickDateForm;
+    const row = DELIV[posting];
+    if (!canScheduleDate(ORDERS.find(p => p.posting_number === posting), row)) {
+      toast("Заказ изменился. Обновите список.", true);
+      return;
+    }
+    const {date, time} = readDeliveryFields(dateForm);
+    if (!date) return;
+    button.disabled = true;
+    await busyBtn(button, async () => {
+      try {
+        const info = deliveryDetails(row.comment);
+        DELIV[posting] = await sheetApi({action: "update", key: ADMIN(), posting,
+          data: {date, comment: deliveryComment({...info, time})}});
+        if (dateForm.isConnected) closeSheet();
+        drawOrders();
+        notifyCourier(posting, `Назначена дата доставки: ${date}${time ? " · " + time : ""}`);
+        toast("Дата доставки сохранена");
+      } catch (err) { toast(err.message, true); }
+    }).finally(() => { button.disabled = false; });
+    return;
+  }
   const ef = ev.target.closest("form[data-editform]");
   if (ef) {
     ev.preventDefault();
