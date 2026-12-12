@@ -95,7 +95,7 @@ function courierBar(scope) {
   if (CF !== "all" && !cById(CF)) CF = "all";
   const chips = [`<button type="button" role="tab" data-cf="all" aria-selected="${CF === "all"}">Все</button>`]
     .concat(courierList().filter(c => c.active !== false || n(c.id)).map(c => `<button type="button" role="tab" data-cf="${e(c.id)}" aria-selected="${CF === c.id}" style="--cc:${e(c.color)}"><i></i>${e(c.name)}<em>${n(c.id)}</em></button>`));
-  return `<div class="c-bar"><div class="c-fchips" role="tablist" aria-label="Курьер">${chips.join("")}</div>` +
+  return `<div class="c-bar"><div><small class="m-hint">В работе у курьеров · все даты</small><div class="c-fchips" role="tablist" aria-label="Курьер">${chips.join("")}</div></div>` +
     `${canAssign() ? `<button type="button" class="m-btn ${SEL ? "tint" : "ghost"} sm c-selbtn" data-selmode aria-pressed="${!!SEL}">${ic("select", "s")}${SEL ? "Готово" : "Выбрать"}</button>` : ""}</div>`;
 }
 const cfPassRow = r => CF === "all" || (!!r && cidOf(r) === CF);

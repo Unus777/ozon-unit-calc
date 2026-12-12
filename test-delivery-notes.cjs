@@ -179,7 +179,18 @@ const pendingCard = context.card({posting: 'demo', cb: 'ЦБ-2', status: 'Нов
 assert.ok(pendingCard.includes('Не согласовано'));
 assert.ok(pendingCard.includes('data-agree="demo"'));
 assert.ok(pendingCard.includes('Согласовал доставку'));
-assert.ok(pendingCard.indexOf('data-agree') < pendingCard.indexOf('Маршрут') && pendingCard.indexOf('Маршрут') < pendingCard.indexOf('data-done'));
+assert.match(pendingCard, /data-step="got">.*Принять заказ/);
+assert.match(agreedCard, /data-step="go">.*Я выехал/);
+const tripCard = notes => context.card({
+  posting: 'demo', cb: 'ЦБ-2', status: 'Согласован', comment: encoded,
+  courier_comment: context.courierComment(notes), unload: 'delivery_default, эт. 2'
+});
+const at = '05.11 14:05';
+assert.match(tripCard({ack: {at}, enroute: {at}}), /data-step="here">.*Я на месте/);
+const onsiteCard = tripCard({ack: {at}, enroute: {at}, onsite: {at}});
+assert.equal((onsiteCard.match(/data-step=/g) || []).length, 1);
+assert.match(onsiteCard, /data-step="done">.*Подтвердить вручение/);
+assert.ok(onsiteCard.includes('Стандартная доставка · эт. 2') && !onsiteCard.includes('delivery_default'));
 assert.ok(!context.card({posting: 'demo', cb: 'ЦБ-3', status: 'Доставлен', comment: '', phone: '', unload: ''}).includes('data-agree'));
 console.log('«Согласовал доставку»: проверки пройдены');
 
