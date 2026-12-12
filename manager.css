@@ -1168,3 +1168,46 @@ body[data-view="courier"] .m-courier #cTeam>.c-auto,body[data-view="courier"] .m
 .rashad-m.gf-stale .rm-tag{background:#E8960C;color:#fff}
 .rashad-m.gf-old .rm-tag,.rashad-m.gf-none .rm-tag{background:#6B7A90;color:#fff}
 .rashad-m.gf-fresh .rm-tag{background:#12A150;color:#fff}
+
+/* ---------- v60: кнопки карточек не наезжают и не вылезают; данные курьеров вне полотна карты ---------- */
+.o-act{min-width:0;max-width:100%}
+.o-act>.m-btn{min-width:0;max-width:100%;box-sizing:border-box}
+.o-act>.oz-lock,.o-act>.oz-lock:disabled{height:auto;min-height:40px;white-space:normal;padding:6px 12px}
+.o-act>.oz-lock>span{min-width:0;line-height:1.25;text-align:left}
+.o-act>.oz-lock b,.o-act>.oz-lock small{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:560px){
+  .o-act{flex-direction:column;align-items:stretch;justify-content:flex-start}
+  .o-act>.m-btn{flex:0 0 auto;width:100%;max-width:100%}
+  .o-act>.oz-lock,.o-act>.oz-lock:disabled{justify-content:center;text-align:center}
+  .o-act>.oz-lock>span{text-align:center;align-items:center}
+  .o-act .m-ozs{margin-left:0;align-self:center}
+}
+
+.m-mappane{display:flex;flex-direction:column;min-height:0}
+.m-mapbar{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;min-width:0;margin:0 0 8px}
+.m-mapbar:not(:has(.m-rchip)):not(:has(.m-mapmeta>*:not(:empty))){display:none}
+.m-mapbar .m-cchips{display:flex;flex-wrap:wrap;gap:6px;max-width:100%;min-width:0}
+.m-mapbar .m-rchip{flex:1 1 220px;min-width:0;max-width:100%;min-height:0;padding:6px 12px 6px 6px;border-radius:14px;background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:var(--sh1),inset 0 0 0 1px var(--line)}
+.m-mapbar .m-rchip>span:last-child{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}
+.m-mapbar .m-rchip small{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}
+.m-mapbar .m-mapmeta{padding:0 2px}
+.m-mapbar .m-mapmeta:not(:has(>*:not(:empty))){display:none}
+.m-mappane>.m-map{flex:1 1 auto;min-height:0}
+.m-maptop{justify-content:flex-end}
+.m-mappane>.m-mapfoot{flex:0 0 auto;position:static;padding:8px 0 0;background:none}
+body[data-view="map"] .m-mappane{display:flex;flex-direction:column}
+body[data-view="map"] .m-mapbar{margin:0;padding:8px 12px;background:var(--bg)}
+body[data-view="map"] .m-mappane>.m-map{height:auto;flex:1 1 auto;min-height:0}
+body[data-view="map"] .m-mappane>.m-mapfoot{display:block;position:static;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg)}
+body[data-view="map"] .maplibregl-ctrl-bottom-right{bottom:12px}
+@media(min-width:1180px){
+  body[data-view="orders"] #omapBox{display:flex;flex-direction:column;height:calc(100vh - var(--top) - 32px);min-height:480px}
+  body[data-view="orders"] .m-map{height:auto;min-height:0;flex:1 1 auto}
+  body[data-view="orders"] .m-mappane>.m-mapfoot{display:block;position:static;padding:8px 0 0;background:none}
+  body[data-view="orders"] .m-mappane>.m-mapfoot .m-stops{padding-left:0;padding-right:0}
+  body[data-view="orders"] .maplibregl-ctrl-bottom-right{bottom:12px}
+}
+body[data-view="map"] #omapBox.m-mappane{display:flex!important;flex-direction:column}
+.m-mapbar .m-rchip{flex:1 1 100%}
+@media(min-width:720px){.m-mapbar .m-rchip{flex:1 1 300px}}
+.m-mapbar .m-rchip b,.m-mapbar .m-rchip small{overflow-wrap:anywhere}

@@ -53,7 +53,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
 <link rel="stylesheet" href="style.css?v=54">
-<link rel="stylesheet" href="manager.css?v=14">
+<link rel="stylesheet" href="manager.css?v=15">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -134,23 +134,25 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   </div>
   <div id="ownerDash"></div>
   <section id="omapBox" class="m-mappane">
+  <div class="m-mapbar">
+      <div class="m-cchips" id="mapCouriers"></div>
+      <div class="m-mapmeta"><span id="omapMeta"></span><span class="m-legend" id="legend"></span></div>
+  </div>
   <div class="m-map">
     <div id="omap" role="region" aria-label="Карта доставок: курьеры и точки заказов"></div>
     <div class="m-mapload" id="omapLoad"><i></i><span>Загружаем карту…</span></div>
     <button type="button" class="m-mapexp" data-view="map" aria-label="Открыть карту на весь экран"><span data-ic="fit"></span>Открыть карту</button>
     <div class="m-maptop">
-      <div class="m-cchips" id="mapCouriers"></div>
       <div class="m-mapbtns">
         <button type="button" class="m-fab" id="omapFit" aria-label="Показать все точки" title="Все точки"><span data-ic="fit"></span></button>
         <button type="button" class="m-fab" id="omapMe" aria-label="Где я" title="Где я"><span data-ic="locate"></span></button>
         <a class="m-fab" id="omapGo" href="#" target="_blank" rel="noopener" aria-label="Маршрут в Яндекс Картах" title="Маршрут в Яндекс Картах" hidden><span data-ic="nav"></span></a>
       </div>
     </div>
+  </div>
     <div class="m-mapfoot">
-      <div class="m-mapmeta"><span id="omapMeta"></span><span class="m-legend" id="legend"></span></div>
       <div class="m-stops" id="mstops"></div>
     </div>
-  </div>
 </section>
   <div class="o-list">
   <div id="fbsLive" class="fbs-live" role="status" aria-live="polite"></div>
@@ -879,6 +881,8 @@ document.addEventListener("click", ev => {
   else if (!ll && courierList().length < 2) toast(`${c ? c.name : "Курьер"} ещё не передавал местоположение`);
 });
 addEventListener("resize", () => { if (mapVisible()) { drawOwnerMap(); OMAP && OMAP.resize(); } });
+// v60: полоса курьеров над картой меняет высоту полотна — подгоняем карту
+if (typeof ResizeObserver === "function" && $("omap")) new ResizeObserver(() => { if (OMAP && mapVisible()) OMAP.resize(); }).observe($("omap"));
 
 // ---------- главный экран: «Сегодня», «Новые», «Впереди», «Архив» ----------
 const OTABS = {today: "Сегодня", fresh: "Новые", ahead: "Впереди", archive: "Архив"};
