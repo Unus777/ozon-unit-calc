@@ -225,12 +225,12 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=52"></script>
+<script src="config.js?v=53"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=10"></script>
+<script src="dealers.js?v=11"></script>
 <script src="couriers.js?v=7"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
@@ -1093,7 +1093,7 @@ function orderCard(p, i, n = 0, o) {
   return `<article class="o-card st-${st.cat}${o.late ? " late" : ""}" data-card="${i}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
     <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${d && typeof docMark === "function" ? docMark(p.posting_number) : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
     <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
-    <div class="o-meta"><span>${ic("box", "s")}${e(fmtLine(p))} · ${kgText(orderKg(p))}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
+    <div class="o-meta"><span>${ic("box", "s")}${packingWeight(d?.packs) ? e(d.packs) : e(fmtLine(p)) + " · " + kgText(orderKg(p))}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
     ${st.cat === "courier" || st.cat === "done" ? flowLine(p) : ""}
     ${moneyRow(m, st.cat)}
     ${act ? `<div class="o-act">${act}</div>` : ""}
@@ -1250,7 +1250,7 @@ function infoBlock(p, d) {
   return `<section class="o-box"><div class="o-box-h"><h3>${ic("orders", "s")}Заказ</h3>${canEdit ? `<button type="button" class="o-edit-btn" data-edit="${e(p.posting_number)}">${ic("edit", "s")}Изменить</button>` : ""}</div>
     ${row("pin", "Адрес", e((d && d.address) || a.address_tail || a.city || "—"), a.comment ? "Покупатель: " + e(a.comment) : "")}
     ${row("cal", "Когда", e(d ? whenLine(d, info, agreementOf(d)) : ozWindow(p) || "—"), d && ozWindow(p) ? "Окно Ozon: " + e(ozWindow(p)) : "")}
-    ${row("box", "Груз", e(d && d.packs ? d.packs : fmtLine(p)), kgText(orderKg(p)))}
+    ${row("box", "Груз", e(d && d.packs ? d.packs : fmtLine(p)), packingWeight(d?.packs) ? "" : kgText(orderKg(p)))}
     ${row("lift", "Разгрузка", e(d ? deliveryUnloadText(d.unload || "Нет") : unloadText(p.prr_option)))}
     ${row("user", "Получатель", e(name), phone ? e(phone) + (d.ext ? " · доб. " + e(d.ext) : "") : "")}
     ${info.foreman ? row("phone", "Прораб", e(info.foreman)) : ""}

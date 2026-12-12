@@ -116,7 +116,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=52"></script>
+<script src="config.js?v=53"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -173,7 +173,7 @@ function parsePacksKg(str, info) {  // Сначала точный вес Ozon, 
   let p = 0, kg = 0;
   for (const m of (str || "").matchAll(/(\d+)\s*уп\.?([^,;+]*)/gi)) { const n = parseInt(m[1], 10) || 0; p += n; kg += n * packKg(m[2]); }
   if (!p) { const n = parseInt(str, 10); if (!isNaN(n)) { p = n; kg = n * packKg(str); } }
-  return {packs: p, kg: info?.ozon?.weight || kg};
+  return {packs: p, kg: packingWeight(str) || info?.ozon?.weight || kg};
 }
 
 // Накладная ЦБ / УУЦБ, которую прикрепил менеджер (или бот к Ozon-заказу): открывается по ключу курьера, только свои заказы
@@ -268,12 +268,12 @@ function card(r, next, n) {
     tel ? `<a class="btn ghost btn-call" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}Клиенту</a>` : ""].filter(Boolean);
   return `<div class="card order open pt${next && !done ? " is-next" : ""}${r.posting === FOCUS ? " hl" : ""}" data-posting="${e(r.posting)}">
 <div class="ph"><div class="r next-head">${n ? `<span class="next-n ${pinCls}">${n}</span>` : ""}<div class="grow">${next && !done ? `<span class="nextk">Следующий заказ</span>` : `<span class="badge ${done ? "done" : "way plain"}">${done ? ic("check") : ic("clock")}${e(badgeTxt)}</span>`}</div><span class="pay">${rub(r.pay)}</span><button type="button" class="more-btn" data-mmore="${e(r.posting)}" aria-label="Все действия с заказом">${ic("more")}</button></div>
-<div class="addr">${e(r.address)}</div><div class="pn" style="margin-top:4px">${srcTag(r)}${next && !done ? `${e(badgeTxt)} · ` : ""}${e(r.cb)} · ${e(r.packs || "—")}${kg ? " · ~" + kg + " кг" : ""}</div></div>
+<div class="addr">${e(r.address)}</div><div class="pn" style="margin-top:4px">${srcTag(r)}${next && !done ? `${e(badgeTxt)} · ` : ""}${e(r.cb)} · ${e(r.packs || "—")}${kg && !packingWeight(r.packs) ? " · ~" + kg + " кг" : ""}</div></div>
 ${cashBlock(r)}
 ${stepsHtml(r)}
 ${agreeRow}
 ${transferRow}
-<div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
+<div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `${packingWeight(r.packs) ? kg.toLocaleString("ru-RU") : "~" + kg} кг` : "—"}</b></div>
 <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
 ${noteBlock(r.comment, "note")}
 ${done ? `<div class="done-line">${ic("checkc")}Доставлен${r.delivered_at ? " " + e(r.delivered_at) : ""}</div>${docOfRow(r) ? docBtnHtml(r, "ghost full doc-done") : ""}` : `<div class="pa calls-${calls.length}${docOfRow(r) ? " has-doc" : ""}">
@@ -715,10 +715,10 @@ function mcardHtml(r, n) {
   const agreeBtn = `<button type="button" class="${a ? "soft" : "tint"}" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить" : "Согласовал"}</button>`;
   return `<div class="order mc ${stCls(r)}" data-posting="${e(r.posting)}">
 <div class="mc-h"><span class="mc-n">${n}</span><div class="grow"><div class="mc-k"><span class="mc-st">${e(stText(r))}</span><span class="num">${e(shortDate(whenText(r)))}</span></div>
-<div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")}${kg ? " · ~" + kg + " кг" : ""}</div></div>
+<div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")}${kg && !packingWeight(r.packs) ? " · ~" + kg + " кг" : ""}</div></div>
 <button type="button" class="ghost sq" data-mmore="${e(r.posting)}" aria-label="Все действия с заказом">${ic("more")}</button>
 <button type="button" class="mc-x" data-mclose aria-label="Закрыть карточку">${ic("x")}</button></div>
-<div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
+<div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `${packingWeight(r.packs) ? kg.toLocaleString("ru-RU") : "~" + kg} кг` : "—"}</b></div>
 <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
 ${noteBlock(r.comment, "mc-note")}
 ${cashBlock(r)}
@@ -961,7 +961,7 @@ function alarmItem(r) {
   const when = [r.date ? (r.date === todayStr() ? "Сегодня" : r.date.slice(0, 5)) : "", info.time].filter(Boolean).join(", ") || "Дата не назначена";
   return {id: r.posting, kicker: `Новый заказ · ${r.cb}`, icon: "truck",
     title: r.address || "Адрес уточняется", sub: r.posting,
-    chips: [{k: "Везти", v: r.packs || "—"}, {k: "Вес", v: kg ? `~${kg} кг` : "—"},
+    chips: [{k: "Везти", v: r.packs || "—"}, {k: "Вес", v: kg ? `${packingWeight(r.packs) ? kg.toLocaleString("ru-RU") : "~" + kg} кг` : "—"},
       {k: "Когда", v: when, warn: !r.date}, {k: "Разгрузка", v: unloadText(r), warn: !!(r.unload && r.unload !== "Нет")}],
     note: formatCourierNote(r.comment), okText: "Принял"};
 }
