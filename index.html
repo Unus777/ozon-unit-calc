@@ -225,7 +225,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=51"></script>
+<script src="config.js?v=52"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -841,7 +841,7 @@ function drawCouriersLive() {
     const el = document.createElement("div");
     el.className = "rashad-m cc gf-" + fr.level + (o ? " on" : "");
     el.style.setProperty("--cc", c.color);
-    el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">${e(c.name.slice(0, 1))}</span><span class="rm-tag">${e(c.name + " · " + (act.short ? act.short + " · " : "") + fr.short)}</span>`;
+    el.innerHTML = `<i class="rm-pulse"></i><span class="rm-ava">${e(c.name.slice(0, 1))}</span><span class="rm-tag">${e(c.name + " · " + fr.age)}</span>`;
     CPINS.push(new maplibregl.Marker({element: el, anchor: "center"}).setLngLat([latest.lng, latest.lat]).addTo(OMAP));
   });
 }

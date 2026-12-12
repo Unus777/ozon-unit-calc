@@ -13,22 +13,24 @@ vm.runInContext(read("fbs.js"), ctx);
 const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
 
 (async () => {
-  // ---------- геопозиция у менеджера: точное время И «N мин назад» ----------
-  await t("geoFresh: время + возраст, цвета по свежести", () => {
+  // ---------- геопозиция у менеджера: коротко «N мин назад» ----------
+  await t("geoFresh: только возраст, цвета по свежести", () => {
     const f5 = ctx.geoFresh({ts: NOW - 5 * 60e3}, NOW);
-    assert.equal(f5.stamp, "Геопозиция: 14:00 · 5 мин назад");
+    assert.equal(f5.stamp, "5 мин назад");
+    assert.equal(f5.short, "5 мин назад");
     assert.equal(f5.level, "fresh");
-    assert.equal(ctx.geoFresh({ts: NOW}, NOW).stamp, "Геопозиция: 14:05 · только что");
+    assert.equal(ctx.geoFresh({ts: NOW}, NOW).stamp, "только что");
     assert.equal(ctx.geoFresh({ts: NOW - 10 * 60e3}, NOW).level, "fresh");
     assert.equal(ctx.geoFresh({ts: NOW - 11 * 60e3}, NOW).level, "stale");
     assert.equal(ctx.geoFresh({ts: NOW - 60 * 60e3}, NOW).level, "stale");
     const old = ctx.geoFresh({ts: NOW - 95 * 60e3}, NOW);
     assert.equal(old.level, "old");
-    assert.match(old.stamp, /^Геопозиция: 12:30 · 1 ч 35 мин назад$/);
+    assert.match(old.stamp, /^1 ч 35 мин назад$/);
     assert.equal(ctx.geoFresh({ts: NOW - 3 * 864e5}, NOW).age, "3 дн назад");
     const none = ctx.geoFresh(null, NOW);
     assert.equal(none.level, "none");
-    assert.equal(none.stamp, "Нет геопозиции");
+    assert.equal(none.stamp, "нет GPS");
+    assert.equal(none.short, "нет GPS");
     assert.match(ctx.geoDotHtml("stale"), /gf-dot gf-stale/);
   });
   await t("courierActivity: на месте / в пути / счётчики остановок", () => {
@@ -66,7 +68,7 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
     assert.match(idx, /class="m-rchip gf-\$\{fr\.level\}/);
     assert.match(idx, /fr\.stamp/);
     assert.match(idx, /rashad-m cc gf-/);
-    assert.match(idx, /fr\.short/);
+    assert.match(idx, /fr\.age/);
     assert.match(cs, /geoFresh\(latest, Date\.now\(\)\)/);
     assert.match(cs, /courierActivity\(/);
     // счётчики GPT остаются
@@ -182,12 +184,16 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
   });
 
   // ---------- кеш ----------
-  await t("кеш: sw.js v60 и ?v= у изменённых файлов", () => {
-    assert.match(read("sw.js"), /SW_VERSION = "v60-/);
-    assert.match(read("sw.js"), /config\.js\?v=51/);
+  await t("кеш: sw.js v61 и ?v= у изменённых файлов", () => {
+    assert.match(read("sw.js"), /SW_VERSION = "v61-/);
+    assert.match(read("sw.js"), /config\.js\?v=52/);
     const idx = read("index.html"), cr = read("courier.html");
-    for (const s of ["config.js?v=51", "style.css?v=54", "manager.css?v=15", "dealers.js?v=10", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
-    for (const s of ["config.js?v=51", "style.css?v=54"]) assert.ok(cr.includes(s), s);
+    for (const s of ["config.js?v=52", "style.css?v=54", "manager.css?v=15", "dealers.js?v=10", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=52", "style.css?v=54"]) assert.ok(cr.includes(s), s);
+  });
+  await t("метки курьеров на карте: «Имя · N мин назад», без времени и «в пути»", () => {
+    assert.match(read("index.html"), /rm-tag">\$\{e\(c\.name \+ " · " \+ fr\.age\)\}/);
+    assert.doesNotMatch(read("config.js"), /Геопозиция: " \+ clock/);
   });
   console.log("test-manager-ux: ok (" + n + " проверок)");
 })().catch(e => { console.error(e); process.exit(1); });

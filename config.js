@@ -470,7 +470,7 @@ function geoSeenText(point, now) {
   return label + " · " + clock + acc;
 }
 
-// ---------- геопозиция курьера для менеджера: точное время + «N мин назад» и свежесть ----------
+// ---------- геопозиция курьера для менеджера: коротко «N мин назад» и свежесть ----------
 // fresh ≤ 10 мин (зелёная точка), stale 10–60 мин (янтарная), old > 60 мин (серая), none — данных нет
 const GEO_FRESH_MS = 10 * 60 * 1000, GEO_STALE_MS = 60 * 60 * 1000;
 function geoAgeText(ageMs) {
@@ -482,12 +482,12 @@ function geoAgeText(ageMs) {
   return Math.floor(h / 24) + " дн назад";
 }
 function geoFresh(point, now) {
-  if (!point || !point.ts) return {level: "none", clock: "", age: "", stamp: "Нет геопозиции", short: "нет GPS"};
+  if (!point || !point.ts) return {level: "none", clock: "", age: "", stamp: "нет GPS", short: "нет GPS"};
   const ts = Number(point.ts), age = Math.max(0, (now || Date.now()) - ts);
   const clock = new Date(ts).toLocaleTimeString("ru-RU", {timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit"});
   const level = age <= GEO_FRESH_MS ? "fresh" : age <= GEO_STALE_MS ? "stale" : "old";
   const ago = geoAgeText(age);
-  return {level, clock, age: ago, stamp: "Геопозиция: " + clock + " · " + ago, short: clock + " · " + ago};
+  return {level, clock, age: ago, stamp: ago, short: ago};
 }
 function geoDotHtml(level) { return '<i class="gf-dot gf-' + level + '" aria-hidden="true"></i>'; }
 // Что курьер делает сейчас — по его активным заказам (Новый / Согласован): «На месте у …», «В пути к …» или счётчик остановок
