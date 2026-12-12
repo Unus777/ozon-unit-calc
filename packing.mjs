@@ -39,7 +39,7 @@ export function parsePacking(cells) {
   if (items.reduce((sum, x) => sum + x.packs, 0) !== count ||
       Math.abs(items.reduce((sum, x) => sum + x.kg, 0) - kg) > 0.005) return result;
   const lines = items.map(x => x.extra ? x.name + " (количество уточнить)" : x.packs + " уп · " + x.name);
-  return {...result, count, kg, items, packs: lines.join("; ") + " | Вес 1С: " + String(kg).replace(".", ",") + " кг"};
+  return {...result, count, kg, items, packs: lines.join("; ") + " | Всего упаковок: " + count + " | Вес 1С: " + String(kg).replace(".", ",") + " кг"};
 }
 
 export async function readPacking(file) {

@@ -355,7 +355,7 @@ function docBusy(posting, on, text) {
 }
 async function inspectPacking(file) {
   try {
-    const {readPacking} = await import("./packing.mjs");
+    const {readPacking} = await import("./packing.mjs?v=2");
     return await readPacking(file);
   } catch {
     return null;
@@ -382,7 +382,7 @@ function confirmPacking(row, result) {
     "\nПрикрепить файл и заменить распознанные поля?");
 }
 
-async function docUpload(posting, file, quiet) {
+async function docUpload(posting, file, quiet, createPacks) {
   docBusy(posting, true, "Читаю накладную…");
   let uploaded = false;
   try {
@@ -395,7 +395,15 @@ async function docUpload(posting, file, quiet) {
     const out = await sheetApi({action: "upload_doc", key, posting, name: prep.name, mime: prep.mime, data: prep.data});
     uploaded = true;
     DOCS[posting] = out && out.doc ? out.doc : {name: prep.name, mime: prep.mime, at: ""};
-    if (quiet) return true;
+    if (quiet) {
+      // Совместимость с прежним dealer_create, который сокращал состав до первой позиции.
+      if (createPacks && row && row.packs !== createPacks) {
+        const updated = await sheetApi({action: "update", key, posting, data: {packs: createPacks}});
+        dlPut(updated);
+        if (updated.packs !== createPacks) throw new Error("Состав накладной сохранён не полностью");
+      }
+      return true;
+    }
     if (result && row) {
       const data = {cb: result.cb};
       if (result.packs) data.packs = result.packs;
@@ -411,7 +419,7 @@ async function docUpload(posting, file, quiet) {
     return true;
   } catch (err) {
     toast((uploaded ? "Файл прикреплён. Проверьте поля заказа: " : "Ошибка загрузки: ") + docErrText(err), true);
-    return false;
+    return quiet && uploaded ? "partial" : false;
   } finally { docBusy(posting, false); docRedraw(posting); }
 }
 
@@ -597,8 +605,16 @@ async function dlCreateSubmit(f) {
     const row = out && out.row ? out.row : out;
     if (row && row.posting) dlPut(row);
     let docOk = null;
-    if (docFile && row && row.posting) { btn.textContent = "Загружаю накладную…"; docOk = await docUpload(row.posting, docFile, true); }
+    if (docFile && row && row.posting) {
+      btn.textContent = "Загружаю накладную…";
+      const createPacks = packingWeight(data.packs) ? data.packs : "";
+      docOk = await docUpload(row.posting, docFile, true, createPacks);
+    }
     closeSheet();
+    if (docOk === "partial") {
+      toast("Заказ создан, файл прикреплён. Проверьте состав и вес в карточке заказа.", true);
+      return;
+    }
     const who = row && isAssigned(row) ? ` → ${rowCourierName(row)}` : "";
     toast(`Заказ ${row && row.cb || ""} создан${who}${out && out.pushed ? " · пуш ушёл" : ""}${out && out.sheet_written === false ? " (таблица только чтение)" : ""}${docOk === true ? " · накладная прикреплена" : ""} ✓${docOk === false ? " Накладную прикрепите в карточке заказа" : ""}`, docOk === false);
   } catch (err) {
