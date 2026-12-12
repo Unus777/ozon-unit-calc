@@ -1126,3 +1126,25 @@ body[data-view="courier"] .m-courier #cTeam>.c-auto,body[data-view="courier"] .m
 .c-ava-auto .ic{width:14px;height:14px}
 .c-opt-auto{--cc:var(--acc)}
 @media(prefers-reduced-motion:reduce){.c-auto{animation:none!important}.c-sw,.c-sw::after{transition:none}}
+
+/* ---------- «Документ 1С»: номер ЦБ / УУЦБ и прикреплённая накладная ---------- */
+.o-docmark{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--acc-bg);font-size:14px;line-height:1}
+.m-doc{display:flex;flex-direction:column;gap:10px;position:relative}
+.m-doc .o-box-h h3{display:flex;align-items:center;gap:6px}
+.m-doc-num{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.m-doc-hint{font-size:12px;color:var(--mut);line-height:1.35}
+.m-doc-file{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--acc-bg)}
+.m-doc-ic{flex:0 0 auto;width:40px;height:48px;border-radius:10px;display:grid;place-items:center;font-size:10px;font-weight:800;letter-spacing:.03em;color:#fff;background:linear-gradient(160deg,var(--acc),var(--acc-d))}
+.m-doc-ic.img{background:linear-gradient(160deg,#5B7CFA,#3B5BDB)}
+.m-doc-meta{min-width:0;display:flex;flex-direction:column;gap:2px}
+.m-doc-meta b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-doc-meta small{font-size:12px;color:var(--mut)}
+.m-doc-acts{display:flex;gap:8px;flex-wrap:wrap}
+.m-doc-acts .m-btn{flex:1 1 auto}
+.m-doc-add{width:100%}
+.m-doc.busy{opacity:1}
+.m-doc.busy>*:not(.m-doc-st){opacity:.45;pointer-events:none}
+.m-doc-st{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:650;color:var(--acc)}
+.m-doc-st i{width:16px;height:16px;border-radius:50%;border:2px solid var(--acc-bg);border-top-color:var(--acc);animation:spin .8s linear infinite}
+.m-doc-f input[type=file]{padding:10px;border-radius:12px;background:var(--acc-bg);color:var(--fg);font-size:14px}
+@media(prefers-reduced-motion:reduce){.m-doc-st i{animation:none}}

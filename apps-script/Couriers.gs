@@ -640,10 +640,12 @@ function courierRoute(req) {
   var a = req.action;
 
   if (me.role === "admin") {
-    if (a === "list") {  // заодно — автораспределение новых заказов (если скрипт не занят)
+    if (a === "list") {  // заодно — автораспределение новых заказов (если скрипт не занят) и чистка старых накладных раз в сутки
       var aa = MC_autoAssignTry_(2500);
+      MC_docCleanupTry_();
       return MC_aaRows_((aa && aa.read && !aa.assigned ? aa.read : MC_read_()).rows);
     }
+    if (a === "upload_doc" || a === "delete_doc" || a === "get_doc") return MC_docAction_(a, req, me);
     if (a === "auto_assign") return req.data && req.data.on !== undefined
       ? MC_lock_(function () { return MC_aaSet_(req.data.on === true || req.data.on === "on" || req.data.on === 1); }) : MC_aaState_();
     if (a === "couriers") return MC_couriers_(false);
@@ -668,10 +670,12 @@ function courierRoute(req) {
   // курьер
   var c = me.c;
   if (a === "me") return {role: "courier", id: c.id, name: c.name, color: c.color, main: !!c.main};
-  if (a === "list") return MC_read_().rows.filter(function (r) { return r.courier_id === c.id && !MC_isFbs(r); }).map(function (r) {
+  if (a === "list") return MC_withDocs_(MC_read_().rows.filter(function (r) { return r.courier_id === c.id && !MC_isFbs(r); }).map(function (r) {
     var o = MC_strip_(r);
     return typeof DL_forCourier === "function" && DL_isDealerPosting(o.posting) ? DL_forCourier(o) : o;
-  });
+  }));
+  if (a === "get_doc") return MC_docAction_(a, req, me);
+  if (a === "upload_doc" || a === "delete_doc") throw new Error("Нет доступа");
   if (a === "payments") return MC_payments_().filter(function (p) { return p.courier_id === c.id; });
   if (a === "update") return MC_lock_(function () {
     var out = MC_update_(req.posting, req.data || {}, me);
@@ -1216,7 +1220,7 @@ function MC_aaSet_(on) {
 /** Строки для менеджера с меткой «авто» */
 function MC_aaRows_(rows) {
   var log = MC_aaLog_(), man = MC_manual_();
-  return rows.map(function (r) { return MC_aaTag(MC_strip_(r), log, man); });
+  return MC_withDocs_(rows.map(function (r) { return MC_aaTag(MC_strip_(r), log, man); }));
 }
 
 /** Сухой прогон автораспределения из редактора: кому что ушло бы сейчас. Ничего не пишет и не шлёт. */
@@ -1284,6 +1288,288 @@ function couriersTest() {
   return info;
 }
 
+/* ---------- накладные ЦБ / УУЦБ: PDF или фото к заказу (Google Диск + служебный лист «_docs») ---------- */
+/*
+ * Файлы — в папке Диска «Алмалы — Накладные ЦБ» аккаунта скрипта (ID — свойство DOC_FOLDER_ID), никому не расшарены.
+ * Записи — лист «_docs» таблицы «Заказы озон»: posting | fileId | name | mime | at | by (столбцы «Доставок» и таблицы дилеров не трогаем).
+ * Наружу (list) — только doc: {name, mime, at}; fileId и ссылок на Диск в ответах нет: файл отдаёт get_doc по ключу.
+ * Права: upload_doc / delete_doc — владелец (любой заказ) и менеджер по дилерам (только DL-…); курьер — нет.
+ *        get_doc — владелец, менеджер по дилерам (только DL-…), курьер — только заказ, который сейчас у него (и не FBS).
+ * Бот Макса: MC_attachOrderDoc_(posting, blobOrBase64, filename, mime, by) — одна строка после создания Ozon-заказа.
+ * Раз в сутки (синхронизация дилеров / загрузка списка) — файлы доставленных и отменённых заказов старше 60 дней в корзину.
+ */
+var MC_DOC_SHEET = "_docs";
+var MC_DOC_HEAD = ["posting", "fileId", "name", "mime", "at", "by"];
+var MC_DOC_FOLDER = "Алмалы — Накладные ЦБ";
+var MC_DOC_MAX = 8 * 1024 * 1024;
+var MC_DOC_MIMES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+var MC_DOC_EXT = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"};
+var MC_DOC_KEEP_DAYS = 60;
+var MC_DOC_CLEAN_PROP = "DOC_CLEAN_AT";
+
+/** Номер документа 1С: «1445» → «ЦБ-1445»; «уу цб 000123» → «УУЦБ-000123»; остальное (буквы, другие префиксы) — как ввели, без «ЦБ-» спереди */
+function MC_cbNorm(raw) {
+  var s = String(raw == null ? "" : raw).replace(/[\u00a0\s]+/g, " ").replace(/[–—]/g, "-").trim();
+  if (!s) return "";
+  if (/^\d+$/.test(s)) return "ЦБ-" + s;
+  var m = /^(у\s*у\s*ц\s*б|ц\s*б)\s*[-№#]?\s*(.*)$/i.exec(s);
+  if (m) {
+    var pre = m[1].replace(/\s+/g, "").toUpperCase(), rest = m[2].trim();
+    return rest ? pre + "-" + rest.replace(/\s+/g, "") : pre;
+  }
+  return s.toUpperCase();
+}
+/** Тип файла: только PDF / JPEG / PNG / WebP; пустой тип — по расширению имени. "" — не подходит */
+function MC_docMime(mime, name) {
+  var m = String(mime || "").toLowerCase().split(";")[0].trim();
+  if (m === "image/jpg" || m === "image/pjpeg") m = "image/jpeg";
+  if (!m || m === "application/octet-stream") {
+    var ext = (/\.([a-z0-9]+)$/i.exec(String(name || "")) || [])[1];
+    ext = ext ? ext.toLowerCase() : "";
+    m = {pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp"}[ext] || "";
+  }
+  return MC_DOC_MIMES.indexOf(m) >= 0 ? m : "";
+}
+/** base64 без «data:...;base64,» и пробелов */
+function MC_docB64(data) { return String(data || "").replace(/^data:[^,]*?;base64,/i, "").replace(/\s+/g, ""); }
+/** Размер файла по base64, байт */
+function MC_docB64Size(b64) {
+  var s = String(b64 || ""), pad = /==$/.test(s) ? 2 : /=$/.test(s) ? 1 : 0;
+  return Math.max(0, Math.floor(s.length * 3 / 4) - pad);
+}
+/** Имя файла без путей и служебных символов; пустое — «Накладная <номер>.pdf» */
+function MC_docName(name, mime, posting) {
+  var ext = MC_DOC_EXT[mime] || "";
+  var s = String(name || "").split(/[\\/]/).pop().replace(/[\u0000-\u001f<>:"|?*]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!s) s = "Накладная " + String(posting || "").trim() + ext;
+  if (s.length > 120) { var dot = s.lastIndexOf("."); s = dot > 0 && s.length - dot <= 6 ? s.slice(0, 120 - (s.length - dot)) + s.slice(dot) : s.slice(0, 120); }
+  if (ext && !/\.[a-z0-9]{2,5}$/i.test(s)) s += ext;
+  return s;
+}
+/** Проверка загрузки (чистая): {error} или {name, mime, b64, size} */
+function MC_docCheckUpload(d, posting) {
+  d = d || {};
+  var b64 = MC_docB64(d.data);
+  if (!b64) return {error: "Файл пустой — выберите PDF или фото"};
+  if (!/^[A-Za-z0-9+/_-]+=*$/.test(b64)) return {error: "Файл повреждён — попробуйте ещё раз"};
+  var mime = MC_docMime(d.mime, d.name);
+  if (!mime) return {error: "Неподходящий формат — нужен PDF или фото (JPG, PNG, WebP)"};
+  var size = MC_docB64Size(b64);
+  if (!size) return {error: "Файл пустой — выберите PDF или фото"};
+  if (size > MC_DOC_MAX) return {error: "Файл больше 8 МБ — сожмите его или сфотографируйте заново"};
+  return {name: MC_docName(d.name, mime, posting), mime: mime, b64: b64, size: size};
+}
+/** Можно ли роли me действие с документом заказа row ("get" — открыть, "write" — прикрепить / заменить / удалить). "" — можно */
+function MC_docCan(me, row, act) {
+  if (!me || !me.role) return "Нет доступа";
+  if (!row) return "Заказ не найден";
+  if (me.role === "admin") return "";
+  if (me.role === "dealer") return MC_isDl(row.posting) ? "" : "Нет доступа";
+  if (me.role === "courier") {
+    if (act !== "get") return "Нет доступа";
+    if (!me.c || !me.c.id || MC_isFbs(row) || String(row.courier_id || "") !== me.c.id) return "Нет доступа";
+    return "";
+  }
+  return "Нет доступа";
+}
+/** Наружу — без fileId */
+function MC_docPublic(rec) { return rec ? {name: String(rec.name || ""), mime: String(rec.mime || ""), at: String(rec.at || "")} : null; }
+/** «yyyy-MM-dd HH:mm» (Москва) → мс */
+function MC_docMs(at) {
+  var m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?/.exec(String(at || ""));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], (+m[4] || 0) - 3, +m[5] || 0) : NaN;
+}
+/** Чистить ли запись: заказ доставлен / отменён (или строки уже нет) и файлу больше 60 дней */
+function MC_docStale(rec, row, nowMs) {
+  var ms = MC_docMs(rec && rec.at);
+  if (!isFinite(ms) || nowMs - ms < MC_DOC_KEEP_DAYS * 864e5) return false;
+  return !row || row.status === "Доставлен" || row.status === "Отменён";
+}
+
+function MC_docNow_() { return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH:mm"); }
+function MC_docSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(MC_DOC_SHEET);
+  if (!sh && create) {
+    sh = ss.insertSheet(MC_DOC_SHEET);
+    sh.getRange(1, 1, sh.getMaxRows(), MC_DOC_HEAD.length).setNumberFormat("@");
+    sh.getRange(1, 1, 1, MC_DOC_HEAD.length).setValues([MC_DOC_HEAD]).setFontWeight("bold");
+    try { sh.setFrozenRows(1); sh.hideSheet(); } catch (e) { /* не страшно */ }
+  }
+  return sh || null;
+}
+function MC_docRows_() {
+  var sh = MC_docSheet_(false);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var out = [];
+  sh.getRange(2, 1, last - 1, MC_DOC_HEAD.length).getDisplayValues().forEach(function (v, i) {
+    var p = String(v[0] || "").trim();
+    if (!p) return;
+    var rec = {posting: p, fileId: String(v[1] || "").trim(), name: v[2], mime: v[3], at: v[4], by: v[5]};
+    Object.defineProperty(rec, "_n", {value: i + 2, enumerable: false});
+    out.push(rec);
+  });
+  return out;
+}
+/** posting → запись (последняя строка главнее) */
+function MC_docsMap_() {
+  var map = {};
+  MC_docRows_().forEach(function (r) { map[r.posting] = r; });
+  return map;
+}
+/** Для list: ошибка листа / прав не ломает список */
+function MC_docsSafe_() { try { return MC_docsMap_(); } catch (e) { console.error("Накладные: " + (e && e.message || e)); return {}; } }
+function MC_withDocs_(rows, docs) {
+  docs = docs || MC_docsSafe_();
+  return rows.map(function (r) {
+    var rec = docs[String(r.posting || "").trim()];
+    if (rec) r.doc = MC_docPublic(rec); else delete r.doc;
+    return r;
+  });
+}
+function MC_docFind_(posting) {
+  var p = String(posting || "").trim(), found = null;
+  MC_docRows_().forEach(function (r) { if (r.posting === p) found = r; });
+  return found;
+}
+function MC_docUpsert_(rec) {
+  var sh = MC_docSheet_(true), prev = MC_docFind_(rec.posting);
+  var vals = [MC_DOC_HEAD.map(function (k) { return String(rec[k] == null ? "" : rec[k]); })];
+  var n = prev ? prev._n : Math.max(sh.getLastRow(), 1) + 1;
+  sh.getRange(n, 1, 1, MC_DOC_HEAD.length).setValues(vals);
+}
+function MC_docRemoveRows_(ns) {
+  var sh = MC_docSheet_(false);
+  if (!sh) return;
+  ns.slice().sort(function (a, b) { return b - a; }).forEach(function (n) { sh.deleteRow(n); });
+}
+function MC_docFolder_() {
+  var p = MC_props_(), id = p.getProperty("DOC_FOLDER_ID");
+  if (id) {
+    try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { /* папку удалили — создадим заново */ }
+  }
+  var it = DriveApp.getFoldersByName(MC_DOC_FOLDER);
+  var folder = it.hasNext() ? it.next() : DriveApp.createFolder(MC_DOC_FOLDER);
+  p.setProperty("DOC_FOLDER_ID", folder.getId());
+  return folder;
+}
+function MC_docTrash_(fileId) {
+  if (!fileId) return;
+  try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { console.error("Накладные: не удалось убрать файл в корзину — " + (e && e.message || e)); }
+}
+/** Сохранить файл заказа (под блокировкой): новый файл → запись в _docs → старый файл заказа в корзину */
+function MC_docSave_(posting, data, name, mime, by) {
+  var blob = data && typeof data.getBytes === "function" ? data : Utilities.newBlob(data, mime, name);
+  try { blob.setName(name); blob.setContentType(mime); } catch (e) { /* у некоторых Blob нельзя */ }
+  var file = MC_docFolder_().createFile(blob);
+  var prev = MC_docFind_(posting);
+  var rec = {posting: String(posting).trim(), fileId: file.getId(), name: name, mime: mime, at: MC_docNow_(), by: String(by || "")};
+  MC_docUpsert_(rec);
+  if (prev && prev.fileId && prev.fileId !== rec.fileId) MC_docTrash_(prev.fileId);
+  return rec;
+}
+function MC_docBy_(me) { return me && me.role === "dealer" ? "менеджер по дилерам" : me && me.role === "courier" ? "курьер" : "владелец"; }
+
+/** upload_doc / delete_doc / get_doc */
+function MC_docAction_(a, req, me) {
+  var d = req.data && typeof req.data === "object" ? req.data : {};
+  var posting = String(req.posting || d.posting || "").trim();
+  if (!posting) throw new Error("Не указан заказ");
+  var row = MC_find_(posting).row;
+  var err = MC_docCan(me, row, a === "get_doc" ? "get" : "write");
+  if (err) throw new Error(err);
+  if (a === "get_doc") {
+    var rec = MC_docFind_(posting);
+    if (!rec || !rec.fileId) throw new Error("Накладная к заказу не прикреплена");
+    var blob;
+    try { blob = DriveApp.getFileById(rec.fileId).getBlob(); }
+    catch (e) { throw new Error("Файл накладной не найден — попросите менеджера прикрепить заново"); }
+    return {ok: true, name: String(rec.name || "Накладная"), mime: String(rec.mime || blob.getContentType() || ""), data: Utilities.base64Encode(blob.getBytes())};
+  }
+  if (a === "delete_doc") return MC_withLock_(function () {
+    var rec = MC_docFind_(posting);
+    if (!rec) return {ok: true};
+    MC_docTrash_(rec.fileId);
+    var ns = MC_docRows_().filter(function (r) { return r.posting === posting; }).map(function (r) { return r._n; });
+    MC_docRemoveRows_(ns);
+    return {ok: true};
+  });
+  // upload_doc
+  var raw = typeof req.data === "string" ? req.data : d.data != null ? d.data : req.file;  // {posting, name, mime, data: base64} или data: {name, mime, data}
+  var up = MC_docCheckUpload({name: req.name != null ? req.name : d.name, mime: req.mime != null ? req.mime : d.mime, data: raw}, posting);
+  if (up.error) throw new Error(up.error);
+  var bytes = Utilities.base64Decode(up.b64.replace(/-/g, "+").replace(/_/g, "/"));
+  if (!bytes || !bytes.length) throw new Error("Файл пустой — выберите PDF или фото");
+  if (bytes.length > MC_DOC_MAX) throw new Error("Файл больше 8 МБ — сожмите его или сфотографируйте заново");
+  return MC_withLock_(function () {
+    var saved = MC_docSave_(posting, bytes, up.name, up.mime, MC_docBy_(me));
+    return {ok: true, doc: MC_docPublic(saved)};
+  });
+}
+
+/**
+ * Для MaxBot.gs (тот же проект): прикрепить накладную к Ozon-заказу одной строкой после createRow().
+ *   MC_attachOrderDoc_(posting, file, filename, mime, by)
+ *   posting  — номер отправления Ozon (как в столбце «Номер отправления»);
+ *   file     — Blob Apps Script (UrlFetchApp…getBlob()), строка base64 (можно с «data:…;base64,») или массив байт;
+ *   filename — имя файла (необязательно), mime — тип (необязательно: из Blob или по расширению), by — кто прикрепил (по умолчанию «бот Макса»).
+ * Возвращает {name, mime, at} или null. Ошибка Диска / формата / размера только пишется в журнал — создание заказа не ломается.
+ */
+function MC_attachOrderDoc_(posting, file, filename, mime, by) {
+  try {
+    posting = String(posting || "").trim();
+    if (!posting || !file) return null;
+    var blob = file && typeof file.getBytes === "function" ? file : null, bytes = null;
+    if (!blob) bytes = typeof file === "string" ? Utilities.base64Decode(MC_docB64(file).replace(/-/g, "+").replace(/_/g, "/")) : file;
+    var nm = filename || (blob && typeof blob.getName === "function" ? blob.getName() : "") || "";
+    var m = MC_docMime(mime || (blob && typeof blob.getContentType === "function" ? blob.getContentType() : ""), nm);
+    if (!m) { console.log("Накладная " + posting + ": неподходящий формат — " + (mime || nm)); return null; }
+    var size = blob ? blob.getBytes().length : (bytes && bytes.length) || 0;
+    if (!size) { console.log("Накладная " + posting + ": пустой файл"); return null; }
+    if (size > MC_DOC_MAX) { console.log("Накладная " + posting + ": больше 8 МБ"); return null; }
+    var name = MC_docName(nm, m, posting);
+    return MC_withLock_(function () { return MC_docPublic(MC_docSave_(posting, blob || bytes, name, m, by || "бот Макса")); });
+  } catch (e) {
+    console.error("Накладная " + posting + ": " + (e && e.message || e));
+    return null;
+  }
+}
+
+/** Раз в сутки: файлы доставленных / отменённых заказов (и строк, которых уже нет) старше 60 дней — в корзину. opt: {force, dry} */
+function MC_docCleanup_(opt) {
+  opt = opt || {};
+  var p = MC_props_(), nowMs = Date.now(), last = Number(p.getProperty(MC_DOC_CLEAN_PROP) || 0);
+  if (!opt.force && nowMs - last < 864e5) return null;
+  if (!opt.dry) p.setProperty(MC_DOC_CLEAN_PROP, String(nowMs));
+  var recs = MC_docRows_();
+  if (!recs.length) return {removed: 0};
+  var byP = {};
+  MC_read_().rows.forEach(function (r) { byP[String(r.posting).trim()] = r; });
+  var stale = recs.filter(function (r) { return MC_docStale(r, byP[r.posting], nowMs); });
+  if (opt.dry) return {removed: 0, plan: stale.map(function (r) { return r.posting; })};
+  stale.forEach(function (r) { MC_docTrash_(r.fileId); });
+  MC_docRemoveRows_(stale.map(function (r) { return r._n; }));
+  if (stale.length) console.log("Накладные: убрано в корзину " + stale.length);
+  return {removed: stale.length};
+}
+function MC_docCleanupTry_() {
+  try {
+    if (Date.now() - Number(MC_props_().getProperty(MC_DOC_CLEAN_PROP) || 0) < 864e5) return null;  // дёшево: раз в сутки
+    var lock = LockService.getScriptLock(), held = false;
+    try { held = typeof lock.hasLock === "function" && lock.hasLock(); } catch (e) { held = false; }
+    if (!held && !lock.tryLock(1000)) return null;
+    try { return MC_docCleanup_({}); } finally { if (!held) lock.releaseLock(); }
+  } catch (e) { console.error("Накладные: чистка — " + (e && e.message || e)); return null; }
+}
+/** Один раз из редактора: папка на Диске и лист «_docs» (заодно Apps Script попросит доступ к Google Диску) */
+function docsSetup() {
+  var folder = MC_docFolder_(), sh = MC_docSheet_(true);
+  var info = {folder: folder.getName(), folderId: folder.getId(), sheet: sh.getName(), docs: MC_docRows_().length};
+  console.log("Накладные: " + JSON.stringify(info));
+  return info;
+}
+
 /* ---------- прямые вызовы из Code.gs: бот Макса создаёт Ozon-заказы через createRow(), а не через action create ---------- */
 /**
  * createRow() из Code.gs пишет «Рашад», если курьер не указан, и шлёт пуш в SUBS (Рашад). Бот Макса (MaxBot.gs, тот же проект)
@@ -1320,4 +1606,7 @@ if (typeof module !== "undefined") module.exports = {MC_fixName: MC_fixName, MC_
   MC_aaPrune: MC_aaPrune, MC_aaTag: MC_aaTag, MC_aaWhy: MC_aaWhy, MC_aaEntry: MC_aaEntry, MC_AA_KEEP: MC_AA_KEEP, MC_manualPrune: MC_manualPrune,
   MC_byName: MC_byName, MC_CAP_PACKS: MC_CAP_PACKS, MC_CAP_STOPS: MC_CAP_STOPS, MC_resolveCheck: MC_resolveCheck, MC_ownerNotice: MC_ownerNotice,
   MC_bytes_: MC_bytes_,
+  MC_cbNorm: MC_cbNorm, MC_docMime: MC_docMime, MC_docB64: MC_docB64, MC_docB64Size: MC_docB64Size, MC_docName: MC_docName,
+  MC_docCheckUpload: MC_docCheckUpload, MC_docCan: MC_docCan, MC_docPublic: MC_docPublic, MC_docStale: MC_docStale, MC_docMs: MC_docMs,
+  MC_DOC_MAX: MC_DOC_MAX,
   MC_parseTransfer: MC_parseTransfer, MC_stripTransfer: MC_stripTransfer};

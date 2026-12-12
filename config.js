@@ -917,3 +917,135 @@ function timelineHtml(steps) {
     `<li class="${x.done ? "done" : i === cur ? "now" : ""}${x.warn ? " warn" : ""}"><b>${esc(x.label)}</b>` +
     `${x.when ? `<span class="mut num">${esc(shortDate(x.when))}</span>` : ""}</li>`).join("")}</ol>`;
 }
+
+
+// ---------- накладные ЦБ / УУЦБ (PDF или фото к заказу): общие помощники менеджера, дилеров и курьера ----------
+// Файл хранит скрипт таблицы (Google Диск); страница получает его только по своему ключу (get_doc) — ссылок на Диск нет.
+const DOC_MAX = 8 * 1024 * 1024;
+const DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+function docMimeOf(type, name) {
+  let m = String(type || "").toLowerCase().split(";")[0].trim();
+  if (m === "image/jpg" || m === "image/pjpeg") m = "image/jpeg";
+  if (!m || m === "application/octet-stream") {
+    const ext = ((/\.([a-z0-9]+)$/i.exec(String(name || "")) || [])[1] || "").toLowerCase();
+    m = {pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp"}[ext] || "";
+  }
+  return DOC_TYPES.includes(m) ? m : "";
+}
+// Понятная ошибка выбора файла или "" (размер проверяется после сжатия фото)
+function docFileError(file, skipSize) {
+  if (!file) return "Файл не выбран";
+  if (/hei[cf]/i.test(String(file.type || "") + " " + String(file.name || ""))) return "Фото в формате HEIC не подходит — выберите JPG или PNG, либо сфотографируйте камерой";
+  if (!docMimeOf(file.type, file.name)) return "Неподходящий формат — нужен PDF или фото (JPG, PNG, WebP)";
+  if (!file.size) return "Файл пустой — выберите другой";
+  if (!skipSize && file.size > DOC_MAX) return "Файл больше 8 МБ — сожмите его или сфотографируйте заново";
+  return "";
+}
+const docIsPdf = d => !!d && String(d.mime || "") === "application/pdf";
+// «2026-12-12 14:05» → «12.12 14:05»
+function docAtText(at) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d))?/.exec(String(at || ""));
+  return m ? m[3] + "." + m[2] + (m[4] ? " " + m[4] + ":" + m[5] : "") : String(at || "");
+}
+function docErrText(err) {
+  const m = String(err && err.message || err || "");
+  if (/Неизвестное действие/.test(m)) return "Скрипт таблицы ещё не обновлён — накладные заработают после обновления";
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "Нет связи с таблицей — проверьте интернет и попробуйте ещё раз";
+  return m || "Не получилось — попробуйте ещё раз";
+}
+function docBlobToB64(blob) {
+  return new Promise((ok, bad) => {
+    const fr = new FileReader();
+    fr.onload = () => ok(String(fr.result || "").replace(/^data:[^,]*?;base64,/i, ""));
+    fr.onerror = () => bad(new Error("Не удалось прочитать файл"));
+    fr.readAsDataURL(blob);
+  });
+}
+// Большое фото — уменьшаем до 2400 px (JPEG): накладная читается, загрузка быстрее
+async function docShrinkImage(file) {
+  if (typeof createImageBitmap !== "function" || typeof document === "undefined") return null;
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  return await new Promise(res => c.toBlob(res, "image/jpeg", .85));
+}
+// Файл → {name, mime, data (base64), size}; ошибки — по-русски
+async function docPrepare(file) {
+  const err = docFileError(file, true);
+  if (err) throw new Error(err);
+  let mime = docMimeOf(file.type, file.name), name = String(file.name || "").trim() || "Накладная", blob = file;
+  if (mime !== "application/pdf" && file.size > 2.5 * 1024 * 1024) {
+    try {
+      const small = await docShrinkImage(file);
+      if (small && small.size && small.size < file.size) { blob = small; mime = "image/jpeg"; name = name.replace(/\.[a-z0-9]+$/i, "") + ".jpg"; }
+    } catch { /* не вышло — отправим как есть */ }
+  }
+  if (blob.size > DOC_MAX) throw new Error("Файл больше 8 МБ — сожмите его или сфотографируйте заново");
+  return {name, mime, data: await docBlobToB64(blob), size: blob.size};
+}
+function docB64ToBlob(b64, mime) {
+  const bin = atob(String(b64 || "").replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], {type: mime || "application/octet-stream"});
+}
+const docEsc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+// Просмотр: фото — во весь экран; PDF — на компьютере прямо в окне, на телефоне кнопки «Открыть PDF» / «Скачать» / «Поделиться»
+// (ссылка по нажатию — iOS / PWA не блокирует её, в отличие от window.open после загрузки)
+function docShow(doc) {
+  if (typeof document === "undefined" || !doc || !doc.data) return;
+  const old = document.getElementById("docv");
+  if (old && old._close) old._close();
+  const mime = docMimeOf(doc.mime, doc.name) || doc.mime || "application/pdf";
+  const name = String(doc.name || "Накладная");
+  const blob = docB64ToBlob(doc.data, mime), url = URL.createObjectURL(blob);
+  const pdf = mime === "application/pdf";
+  const wide = typeof matchMedia === "function" && matchMedia("(min-width: 760px) and (pointer: fine)").matches;
+  let file = null;
+  try { file = new File([blob], name, {type: mime}); } catch { file = null; }
+  const canShare = !!(file && navigator.canShare && navigator.share && navigator.canShare({files: [file]}));
+  const el = document.createElement("div");
+  el.id = "docv"; el.className = "docv" + (pdf ? " pdf" : " img");
+  el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Накладная " + name);
+  el.innerHTML = '<div class="docv-bar"><span class="docv-t"><b>' + docEsc(name) + '</b><small>' + (pdf ? "PDF" : "Фото") + ' · накладная</small></span>' +
+    '<a class="docv-btn" href="' + url + '" download="' + docEsc(name) + '">Скачать</a>' +
+    '<button type="button" class="docv-x" data-docv-close aria-label="Закрыть">✕</button></div>' +
+    '<div class="docv-body">' + (pdf
+      ? (wide ? '<iframe class="docv-frame" src="' + url + '" title="' + docEsc(name) + '"></iframe>' : "") +
+        '<div class="docv-pdf"><div class="docv-ic">PDF</div><b>' + docEsc(name) + '</b><small>' + (wide ? "Если документ не виден выше — откройте его в новой вкладке" : "Накладная загружена — откройте или сохраните её") + '</small>' +
+        '<a class="docv-open" href="' + url + '" target="_blank" rel="noopener">Открыть PDF</a>' +
+        '<a class="docv-dl" href="' + url + '" download="' + docEsc(name) + '">Скачать</a>' +
+        (canShare ? '<button type="button" class="docv-dl" data-docv-share>Поделиться / сохранить</button>' : "") + '</div>'
+      : '<img class="docv-img" src="' + url + '" alt="' + docEsc(name) + '">') + '</div>';
+  const close = () => {
+    document.removeEventListener("keydown", onKey);
+    el.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  const onKey = ev => { if (ev.key === "Escape") close(); };
+  el._close = close;
+  el.addEventListener("click", ev => {
+    if (ev.target.closest("[data-docv-close]") || ev.target === el || ev.target.classList.contains("docv-body")) { close(); return; }
+    if (ev.target.closest("[data-docv-share]")) navigator.share({files: [file], title: name}).catch(() => {});
+  });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(el);
+  const x = el.querySelector(".docv-x");
+  if (x) x.focus({preventScroll: true});
+}
+// Загрузить и показать накладную заказа (ключ — свой: владелец, дилеры или курьер)
+async function docOpenFor(key, posting, btn) {
+  const label = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.classList.add("busy"); if (!btn.classList.contains("crow-btn")) btn.textContent = "Открываю…"; }
+  try {
+    const d = await sheetApi({action: "get_doc", key, posting});
+    docShow(d);
+  } catch (err) {
+    if (typeof toast === "function") toast(docErrText(err), true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = label; }
+  }
+}

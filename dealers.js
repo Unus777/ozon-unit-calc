@@ -64,6 +64,7 @@ async function loadDealers(silent) {
     await loadCouriers();
     const rows = await sheetApi({action: "list", key: DKEY()});
     DROWS = (rows || []).filter(isDealerRow);
+    docSync(DROWS);
     if (ADMIN()) for (const r of DROWS) DELIV[r.posting] = r;
     DL_LOADED = true; DL_ERR = "";
     if (DEALER_MODE() && $("ltSub")) {
@@ -126,7 +127,7 @@ function dlCard(r, n) {
   const act = dlActive(r) && !isAssigned(r) ? `<button type="button" class="m-btn pri sm" data-dsend="${e(r.posting)}">${ic("send")}Отправить курьеру</button>`
     : cash && r.status === "Доставлен" && !cash.done ? `<button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("cash")}Наличные сданы</button>` : "";
   return `<article class="o-card d-card st-${st.k}${flags || (noPrice && dlActive(r)) ? " d-attn" : ""}" data-dcard="${e(r.posting)}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
-  <header class="o-card-h"><span class="o-cb">${e(r.cb || r.posting)}</span><span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span>${isAssigned(r) ? cChip(r) : ""}
+  <header class="o-card-h"><span class="o-cb">${e(r.cb || r.posting)}</span>${docMark(r.posting)}<span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span>${isAssigned(r) ? cChip(r) : ""}
   <span class="o-when ${!r.date && dlActive(r) ? "warn" : ""}">${ic("clock", "s")}${e(dlWhen(r))}</span></header>
   <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
   <div class="o-meta"><span>${ic("box", "s")}${e(r.packs || "кол-во не указано")}</span>${r.phone ? `<span>${ic("phone", "s")}${e(dlPhone(r.phone))}</span>` : `<span class="d-miss">${ic("phone", "s")}нет телефона</span>`}${d.want && !isAssigned(r) ? `<span>${ic("user", "s")}дилер указал: ${e(d.want)}</span>` : ""}</div>
@@ -226,6 +227,7 @@ ${flags ? `<div class="d-flags">${flags}</div>` : ""}
 <div class="d-facts" style="--n:${factsN}">${facts}</div>
 ${r.phone ? `<p class="d-line">${ic("phone", "s")}<a href="${e(tel)}">${e(dlPhone(r.phone))}</a></p>` : `<p class="d-line d-miss">${ic("phone", "s")}Телефон не распознан — проверьте в таблице дилеров</p>`}
 ${note}
+${docBlockHtml(r.posting, r.cb, "dl")}
 ${form}
 ${!live && more ? `<div class="sdock sd-col"><div class="sd-sec">${more}</div></div>` : ""}`;
   sheetShow();
@@ -263,6 +265,96 @@ async function dlSubmit(f) {
     toast(isOldScript(err) ? "Скрипт таблицы ещё не обновлён — установите Dealers.gs" : err.message, true);
   }
 }
+
+// ---------- накладная ЦБ / УУЦБ: блок «Документ 1С» (Ozon у владельца, дилерские — у владельца и менеджера по дилерам) ----------
+let DOCS = {};  // posting → {name, mime, at}; из list (ответы update / assign накладную не несут — держим отдельно)
+const docIsDl = p => /^DL-\d+$/.test(String(p || "").trim());
+const docKey = p => docIsDl(p) ? DKEY() : ADMIN();
+const docCanEdit = p => !!SCRIPT_URL && !!docKey(p);
+function docSync(rows) {
+  for (const r of rows || []) {
+    if (!r || !r.posting) continue;
+    if (r.doc && r.doc.name) DOCS[r.posting] = r.doc; else delete DOCS[r.posting];
+  }
+}
+const docOf = p => DOCS[p] || null;
+const docMark = p => docOf(p) ? '<span class="o-docmark" title="Накладная прикреплена" aria-label="Накладная прикреплена">📄</span>' : "";
+// how: "ozon" — номер правится окном «Номер ЦБ» (там же FBS); "dl" — номер из таблицы дилеров
+function docBlockHtml(posting, cb, how) {
+  const d = docOf(posting), can = docCanEdit(posting), pe = e(posting);
+  const num = cb ? '<span class="o-cb">' + e(cb) + "</span>" : '<span class="o-cb need">Без номера</span>';
+  const edit = how === "ozon" && ADMIN() ? '<button type="button" class="m-btn ghost sm" data-edit-cb="' + pe + '" data-cur-cb="' + e(cb || "") + '">' + ic("edit", "s") + (cb ? "Изменить номер" : "Указать номер") + "</button>"
+    : how === "dl" ? '<small class="m-doc-hint">номер — из таблицы дилеров</small>' : "";
+  const file = d ? '<div class="m-doc-file"><span class="m-doc-ic ' + (docIsPdf(d) ? "pdf" : "img") + '">' + (docIsPdf(d) ? "PDF" : "ФОТО") + "</span>" +
+      '<span class="m-doc-meta"><b>' + e(d.name) + "</b><small>Прикреплено " + e(docAtText(d.at)) + " · курьер видит в своём заказе</small></span></div>" +
+      '<div class="m-doc-acts"><button type="button" class="m-btn tint sm" data-doc-open="' + pe + '">Открыть</button>' +
+      (can ? '<button type="button" class="m-btn ghost sm" data-doc-pick="' + pe + '">Заменить PDF</button><button type="button" class="m-btn ghost danger sm" data-doc-del="' + pe + '">Удалить</button>' : "") + "</div>"
+    : can ? '<button type="button" class="m-btn tint m-doc-add" data-doc-pick="' + pe + '">' + ic("note", "s") + "Прикрепить PDF / фото</button>" +
+      '<small class="m-doc-hint">PDF или фото накладной до 8 МБ — курьер откроет её в своём приложении</small>'
+    : '<small class="m-doc-hint">Файл не прикреплён</small>';
+  return '<section class="o-box m-doc" data-docbox="' + pe + '" data-cb="' + e(cb || "") + '" data-how="' + e(how || "") + '">' +
+    '<div class="o-box-h"><h3>📄 Документ 1С</h3></div><div class="m-doc-num">' + num + edit + "</div>" + file +
+    (can ? '<input type="file" accept="application/pdf,image/*" data-doc-file="' + pe + '" hidden>' : "") + "</section>";
+}
+function docRedraw(posting) {
+  document.querySelectorAll(".m-doc[data-docbox]").forEach(box => {
+    if (box.dataset.docbox === posting) box.outerHTML = docBlockHtml(posting, box.dataset.cb, box.dataset.how);
+  });
+  if (typeof drawOrders === "function" && ADMIN()) try { drawOrders(); } catch {}
+  try { drawDealers(); } catch {}
+}
+function docBusy(posting, on, text) {
+  const box = [...document.querySelectorAll(".m-doc[data-docbox]")].find(b => b.dataset.docbox === posting);
+  if (!box) return;
+  box.classList.toggle("busy", !!on);
+  box.querySelectorAll("button").forEach(b => { b.disabled = !!on; });
+  let st = box.querySelector(".m-doc-st");
+  if (on) { if (!st) { st = document.createElement("div"); st.className = "m-doc-st"; box.appendChild(st); } st.innerHTML = '<i></i>' + e(text || "Загружаю…"); }
+  else if (st) st.remove();
+}
+// Загрузка файла к заказу; true — получилось
+async function docUpload(posting, file, quiet) {
+  let prep;
+  try { prep = await docPrepare(file); } catch (err) { toast(err.message, true); return false; }
+  docBusy(posting, true, "Загружаю " + (prep.mime === "application/pdf" ? "PDF" : "фото") + "…");
+  try {
+    const out = await sheetApi({action: "upload_doc", key: docKey(posting), posting, name: prep.name, mime: prep.mime, data: prep.data});
+    DOCS[posting] = out && out.doc ? out.doc : {name: prep.name, mime: prep.mime, at: ""};
+    if (!quiet) toast("Накладная прикреплена ✓");
+    return true;
+  } catch (err) {
+    toast("Накладная не загрузилась: " + docErrText(err), true);
+    return false;
+  } finally { docBusy(posting, false); docRedraw(posting); }
+}
+async function docDelete(posting) {
+  if (!confirm("Удалить прикреплённую накладную? Курьер перестанет её видеть.")) return;
+  docBusy(posting, true, "Удаляю…");
+  try {
+    await sheetApi({action: "delete_doc", key: docKey(posting), posting});
+    delete DOCS[posting];
+    toast("Накладная удалена");
+  } catch (err) { toast(docErrText(err), true); }
+  finally { docBusy(posting, false); docRedraw(posting); }
+}
+document.addEventListener("click", ev => {
+  const t = ev.target.closest && ev.target.closest("[data-doc-open],[data-doc-pick],[data-doc-del]");
+  if (!t) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (t.dataset.docOpen) { docOpenFor(docKey(t.dataset.docOpen), t.dataset.docOpen, t); return; }
+  if (t.dataset.docDel) { docDelete(t.dataset.docDel); return; }
+  if (t.dataset.docPick) {
+    const box = t.closest(".m-doc");
+    const inp = box && box.querySelector("input[data-doc-file]");
+    if (inp) { inp.value = ""; inp.click(); }
+  }
+}, true);
+document.addEventListener("change", ev => {
+  const inp = ev.target.closest && ev.target.closest("input[data-doc-file]");
+  if (!inp || !inp.files || !inp.files[0]) return;
+  docUpload(inp.dataset.docFile, inp.files[0]);
+});
+
 function dlPut(row) {
   if (!row || !row.posting) return;
   const i = DROWS.findIndex(x => x.posting === row.posting);
@@ -317,6 +409,7 @@ function openNewDealerSheet() {
     <label class="d-f"><span>Номер ЦБ / заказа</span><input name="cb" placeholder="ЦБ-1056" autocomplete="off"></label>
     <label class="d-f"><span>Упаковок</span><input name="packs" placeholder="14 уп" autocomplete="off"></label>
   </div>
+  <label class="d-f m-doc-f"><span>📄 Накладная ЦБ / УУЦБ — PDF или фото (необязательно)</span><input type="file" name="docfile" accept="application/pdf,image/*"><small class="m-doc-hint">До 8 МБ. Курьер откроет её в своём заказе</small></label>
   <label class="d-f"><span>Адрес доставки</span><textarea name="address" rows="2" placeholder="г. Химки, ул. Молодёжная, 18" required></textarea></label>
   <div class="d-row2">
     <label class="d-f"><span>Телефон клиента</span><input name="phone" type="tel" inputmode="tel" placeholder="+7 900 000-00-00" autocomplete="off"></label>
@@ -370,6 +463,8 @@ async function dlCreateSubmit(f) {
     note: f.elements.note ? f.elements.note.value.trim() : "",
     courier_id: cid,
   };
+  const docFile = f.elements.docfile && f.elements.docfile.files ? f.elements.docfile.files[0] : null;
+  if (docFile) { const de = docFileError(docFile, true); if (de) { toast(de, true); return; } }
   if (ADMIN() && f.elements.delivery && f.elements.delivery.value.trim()) data.delivery = f.elements.delivery.value.replace(/\D/g, "");
   const btn = f.querySelector(".m-go"), label = btn.innerHTML;
   btn.disabled = true; btn.textContent = "Создаю…";
@@ -377,9 +472,11 @@ async function dlCreateSubmit(f) {
     const out = await sheetApi({action: "dealer_create", key: DKEY(), data});
     const row = out && out.row ? out.row : out;
     if (row && row.posting) dlPut(row);
+    let docOk = null;
+    if (docFile && row && row.posting) { btn.textContent = "Загружаю накладную…"; docOk = await docUpload(row.posting, docFile, true); }
     closeSheet();
     const who = row && isAssigned(row) ? ` → ${rowCourierName(row)}` : "";
-    toast(`Заказ ${row && row.cb || ""} создан${who}${out && out.pushed ? " · пуш ушёл" : ""}${out && out.sheet_written === false ? " (таблица только чтение)" : ""} ✓`);
+    toast(`Заказ ${row && row.cb || ""} создан${who}${out && out.pushed ? " · пуш ушёл" : ""}${out && out.sheet_written === false ? " (таблица только чтение)" : ""}${docOk === true ? " · накладная прикреплена" : ""} ✓${docOk === false ? " Накладную прикрепите в карточке заказа" : ""}`, docOk === false);
   } catch (err) {
     btn.disabled = false; btn.innerHTML = label;
     toast(isOldScript(err) ? "Обновите Dealers.gs в скрипте таблицы" : err.message, true);

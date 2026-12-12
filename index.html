@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=51">
-<link rel="stylesheet" href="manager.css?v=11">
+<link rel="stylesheet" href="style.css?v=52">
+<link rel="stylesheet" href="manager.css?v=12">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -199,13 +199,12 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
         <div id="modal-cb-posting" class="num" style="font-size:14px;font-weight:600;margin-top:2px"></div>
       </div>
       <label class="modal-field">
-        <span>Новый номер ЦБ со склада / 1С</span>
+        <span>Номер документа 1С (ЦБ или УУЦБ)</span>
         <div class="cb-input-wrap">
-          <span class="cb-prefix">ЦБ-</span>
-          <input id="modal-cb-val" placeholder="975" autocomplete="off" inputmode="numeric">
+          <input id="modal-cb-val" placeholder="975 · ЦБ-975 · УУЦБ-000123" autocomplete="off" autocapitalize="characters" spellcheck="false">
         </div>
       </label>
-      <p class="mut-hint" id="modal-cb-hint">Можно ввести только цифры. Номер сразу обновится в таблице и в приложении курьера.</p>
+      <p class="mut-hint" id="modal-cb-hint">Только цифры — станет «ЦБ-…»; «УУЦБ-…» и другие номера сохраняются как есть. Номер сразу обновится в таблице и у курьера.</p>
     </div>
     <div class="actions">
       <button type="button" class="ghost" id="modal-cb-cancel">Отмена</button>
@@ -224,12 +223,12 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=49"></script>
-<script src="fbs.js?v=40"></script>
+<script src="config.js?v=50"></script>
+<script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=7"></script>
+<script src="dealers.js?v=8"></script>
 <script src="couriers.js?v=5"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
@@ -277,6 +276,7 @@ async function loadDeliveries() {
   if (!ADMIN() || !SCRIPT_URL) return;
   try {
     DELIV = Object.fromEntries((await sheetApi({action: "list", key: ADMIN()})).map(r => [r.posting, r]));
+    if (typeof docSync === "function") docSync(Object.values(DELIV));
   } catch { DELIV = {}; }  // таблица недоступна — список заказов всё равно показываем
 }
 
@@ -365,7 +365,7 @@ async function sendToCourier(number, cbRaw, details) {
   try { courierInfo = courierOzonData(posting); } catch {}  // кривой ответ Ozon не должен останавливать запись в таблицу
   const data = {
     posting: posting.posting_number,
-    cb: /^\d+$/.test(cbRaw) ? `ЦБ-${cbRaw}` : cbRaw.toUpperCase().replace(/^ЦБ\s*-?\s*/, "ЦБ-"),
+    cb: normalizeCb(cbRaw),
     address, lat, lon,
     phone: phone ? "+" + phone : "", ext: (posting.addressee || {}).pin || "",
     packs: posting.products.map(p => `${p.quantity} уп ${tileFormat(p.offer_id, p.name) || p.offer_id}`).join(", "),
@@ -1083,7 +1083,7 @@ function orderCard(p, i, n = 0, o) {
   const m = orderMoney(p, d, PRICES, ozPayCache());
   const act = primaryActions(p, i);
   return `<article class="o-card st-${st.cat}${o.late ? " late" : ""}" data-card="${i}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
-    <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
+    <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${d && typeof docMark === "function" ? docMark(p.posting_number) : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
     <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
     <div class="o-meta"><span>${ic("box", "s")}${e(fmtLine(p))} · ${kgText(orderKg(p))}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
     ${st.cat === "courier" || st.cat === "done" ? flowLine(p) : ""}
@@ -1120,7 +1120,7 @@ function openSendSheet(posting, rep) {
   const win = ozWindow(p);
   const old = rep && DELIV[rep.old], oi = old ? deliveryDetails(old.comment) : {};
   const om = old && /^(\d\d)\.(\d\d)\.(\d{4})$/.exec(old.date || ""), oDate = om ? `${om[3]}-${om[2]}-${om[1]}` : "";
-  const oCb = old ? String(old.cb || "").replace(/^ЦБ-?/i, "") : "";
+  const oCb = old ? String(old.cb || "").trim() : "";
   $("sheetPanel").innerHTML = `<div class="grab"></div>
 <div class="m-sh-head"><div><div class="m-eyebrow">${ic(old ? "swap" : "send", "s")}${old ? "Замена · вместо " + e(old.cb || rep.old) : "Отправка курьеру"}</div><h2>${e(area)}</h2><div class="mut">${e(rest || posting)}</div></div>
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
@@ -1131,7 +1131,7 @@ function openSendSheet(posting, rep) {
 </div>
 ${old ? `<div class="o-replnote">${ic("swap", "s")}<span>После отправки заказ <b>${e(old.cb || rep.old)}</b> (${e(addrParts(old.address)[0])}) станет «Отменён», курьеру придёт уведомление.</span></div>` : ""}
 <form class="send m-send" data-send="${e(posting)}"${old ? ` data-replold="${e(rep.old)}"` : ""}>
-  <label class="m-cbfield"><span>Номер ЦБ из 1С</span><span class="pref">ЦБ-<input name="cb" placeholder="970" value="${e(oCb)}" aria-label="Номер ЦБ" inputmode="numeric" autocomplete="off" required></span></label>
+  <label class="m-cbfield"><span>Номер ЦБ / УУЦБ из 1С</span><span class="pref"><input name="cb" placeholder="970 или УУЦБ-000123" value="${e(oCb)}" aria-label="Номер документа 1С" autocomplete="off" autocapitalize="characters" spellcheck="false" required></span></label>
   ${manyCouriers() ? `<div class="m-fl"><span>Кто повезёт</span>${courierPicker(old ? cidOf(old) : AA_ON && CF === "all" ? "auto" : defaultCid(), oDate, {auto: !old && AA_ON === true, rec: typeof recommendCourier === "function" && typeof allKnownRows === "function" ? recommendCourier({posting, address: a.address_tail || a.city || "", lat: a.latitude, lon: a.longitude, date: oDate}, allKnownRows(), courierList()) : null})}</div>` : ""}
   <div class="m-pay"><div class="m-pay-h"><span>Оплата курьеру</span><b id="sendTotal">${rub(dlv + lift)}</b></div>
     <div class="g2"><label><span>Доставка, ₽<i class="o-oz${dlv ? "" : " off"}">из Ozon</i></span><input name="delivery_pay" inputmode="numeric" value="" placeholder="${dlv}" data-oz="${dlv}"></label>
@@ -1237,7 +1237,7 @@ function editForm(p, d) {
   return `<form class="o-box o-form" data-editform="${e(p.posting_number)}">
     <div class="o-box-h"><h3>${ic("edit", "s")}Изменить заказ</h3><button type="button" class="o-edit-btn" data-editcancel>Отмена</button></div>
     <label><span>Адрес</span><textarea name="address" rows="2" required>${e(d.address)}</textarea></label>
-    <div class="o-f2">${f("cb", "Номер ЦБ", String(d.cb || "").replace(/^ЦБ-?/i, ""), 'inputmode="numeric" autocomplete="off"')}${f("name", "Получатель", name, 'autocomplete="off"')}</div>
+    <div class="o-f2">${f("cb", "Номер ЦБ / УУЦБ", String(d.cb || "").trim(), 'autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ЦБ-975 / УУЦБ-000123"')}${f("name", "Получатель", name, 'autocomplete="off"')}</div>
     <div class="o-f2">${f("phone", "Телефон клиента", String(d.phone || "").replace(/^'/, ""), 'type="tel" inputmode="tel"')}${f("ext", "Добавочный", d.ext, 'inputmode="numeric"')}</div>
     <label><span>Дата доставки</span><div class="m-seg o-dayseg"><button type="button" data-day="${t}" aria-pressed="${dateVal === t}">Сегодня</button><button type="button" data-day="${addDaysIso(t, 1)}" aria-pressed="${dateVal === addDaysIso(t, 1)}">Завтра</button><input name="date" type="date" value="${dateVal}" aria-label="Дата доставки"></div></label>
     <label><span>Время</span><input name="time" value="${e(info.time)}" placeholder="Например: с 14:00 до 16:00" maxlength="100">
@@ -1393,6 +1393,7 @@ ${d || st.cat === "done" ? `<div class="o-bigstep">${flowLine(p)}</div>` : ""}
 ${courierRowHtml(d)}
 ${notes.text ? `<div class="m-quote"><span>Комментарий ${e(courierGen(rowCourierName(d)))}</span>${e(notes.text)}</div>` : ""}
 ${editing ? editForm(p, d) : infoBlock(p, d)}
+${editing || !d || !ADMIN() || typeof docBlockHtml !== "function" ? "" : docBlockHtml(p.posting_number, d.cb, "ozon")}
 ${editing ? "" : moneyBlock(p, d)}
 ${editing ? "" : `<details class="o-box o-more"><summary>${ic("clock", "s")}Путь заказа по времени${ic("chev", "s m-chev")}</summary>${flowTimeline(p)}${d && ozState(p) ? `<div class="m-ozs ${ozState(p)}">${OZ_LINE[ozState(p)]}</div>` : ""}</details>
 <details class="o-box o-more"><summary>${ic("orders", "s")}Данные Ozon${ic("chev", "s m-chev")}</summary>${ozonInfoHtml(info.ozon)}
@@ -1532,9 +1533,9 @@ function deliveryFields(d, p, send) {
   const timeVal = info.time || "";
   const noteVal = info.note || "";
   const payVal = d?.delivery ?? "";
-  const cbVal = d?.cb ? String(d.cb).replace(/^ЦБ-?/i, "") : "";
-  const cbField = send ? `<label>Номер ЦБ<span class="pref">ЦБ-<input name="cb" placeholder="970" aria-label="Номер ЦБ" inputmode="numeric" autocomplete="off" required></span></label>`
-    : d?.cb ? `<label>Номер ЦБ<span class="pref">ЦБ-<input name="cb" placeholder="975" value="${e(cbVal)}" inputmode="numeric" autocomplete="off" aria-label="Номер ЦБ / накладной"></span></label>` : "";
+  const cbVal = d?.cb ? String(d.cb).trim() : "";
+  const cbField = send ? `<label>Номер ЦБ / УУЦБ<span class="pref"><input name="cb" placeholder="970 или УУЦБ-000123" aria-label="Номер документа 1С" autocomplete="off" autocapitalize="characters" spellcheck="false" required></span></label>`
+    : d?.cb ? `<label>Номер ЦБ / УУЦБ<span class="pref"><input name="cb" placeholder="975" value="${e(cbVal)}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Номер документа 1С"></span></label>` : "";
   const payField = `<label>Оплата курьеру, ₽<input name="delivery_pay" inputmode="numeric" placeholder="Из заказа Ozon" value="${e(payVal)}"></label>`;
   return `<div class="delivery-fields">
     <div class="${cbField ? "g2" : ""}">${cbField}${payField}</div>
@@ -1760,8 +1761,8 @@ function openEditCbModal(posting, curCb) {
   const fbs = !!(order && isFbs(order));
   $("modal-cb-hint").textContent = fbs
     ? "Номер запишется всем FBS-отправлениям этого заказа. Курьеру он не уходит. Если в отправлениях уже разные ЦБ, сначала будет согласование."
-    : "Можно ввести только цифры. Номер сразу обновится в таблице и в приложении курьера.";
-  const clean = String(curCb || "").replace(/^ЦБ-?/i, "").trim();
+    : "Только цифры — станет «ЦБ-…»; «УУЦБ-…» и другие номера сохраняются как есть. Номер сразу обновится в таблице и у курьера.";
+  const clean = String(curCb || "").trim();
   $("modal-cb-val").value = clean;
   $("modal-edit-cb").hidden = false;
   setTimeout(() => {
@@ -1780,15 +1781,17 @@ async function saveEditCbModal() {
   const order = ORDERS.find(x => x.posting_number === posting);
   closeEditCbModal();
   if (order && isFbs(order)) { await commitFbsCb(order, raw, false); return; }
-  const newCb = /^\d+$/.test(raw) ? `ЦБ-${raw}` : raw.toUpperCase().replace(/^ЦБ\s*-?\s*/, "ЦБ-");
+  const newCb = normalizeCb(raw);
   toast("Сохраняю ЦБ…");
   try {
     const r = await sheetApi({action: "update", key: ADMIN(), posting, data: {cb: newCb}});
     DELIV[posting] = r;
     drawOrders();
+    reopen(posting);
     toast(`Номер ЦБ изменён на ${newCb} ✓`);
   } catch (err) {
-    toast("Ошибка: " + err.message, true);
+    toast("Номер не сохранён: " + err.message, true);
+    openEditCbModal(posting, raw);  // введённый номер не теряем — можно повторить
   }
 }
 async function commitFbsCb(posting, raw, force) {
@@ -2106,7 +2109,7 @@ $("app").addEventListener("submit", async ev => {
       const currentInfo = deliveryDetails(DELIV[f.dataset.schedule]?.comment);
       const updData = {date: details.date, comment: deliveryComment({...details, agreed: currentInfo.agreed, ozon: currentInfo.ozon})};
       if (details.cb) {
-        updData.cb = /^\d+$/.test(details.cb) ? `ЦБ-${details.cb}` : details.cb.toUpperCase().replace(/^ЦБ\s*-?\s*/, "ЦБ-");
+        updData.cb = normalizeCb(details.cb);
       }
       if (details.delivery_pay !== "" && !isNaN(Number(details.delivery_pay))) {
         updData.delivery = Number(details.delivery_pay);

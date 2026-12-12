@@ -105,11 +105,17 @@ function deliveryStatusSync(posting, row) {
   return "";
 }
 
+// Номер документа 1С: «1445» → «ЦБ-1445», «уу цб 000123» → «УУЦБ-000123», другие номера — как ввели (без «ЦБ-» спереди)
 function normalizeCb(raw) {
-  const s = String(raw ?? "").trim();
+  const s = String(raw ?? "").replace(/[\u00a0\s]+/g, " ").replace(/[–—]/g, "-").trim();
   if (!s) return "";
   if (/^\d+$/.test(s)) return "ЦБ-" + s;
-  return s.toUpperCase().replace(/^ЦБ\s*-?\s*/, "ЦБ-");
+  const m = /^(у\s*у\s*ц\s*б|ц\s*б)\s*[-№#]?\s*(.*)$/i.exec(s);
+  if (m) {
+    const pre = m[1].replace(/\s+/g, "").toUpperCase(), rest = m[2].trim();
+    return rest ? pre + "-" + rest.replace(/\s+/g, "") : pre;
+  }
+  return s.toUpperCase();
 }
 
 function loadFbsState(storage) {

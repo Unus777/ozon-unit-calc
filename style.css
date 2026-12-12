@@ -917,3 +917,37 @@ button.crow-hit{gap:8px}
 .sitem{min-height:48px}
 .sheet-panel>button.text.wide{min-height:44px}
 .sitem>.ic{width:20px;height:20px;flex:0 0 20px}
+
+/* ---------- накладная ЦБ / УУЦБ: кнопка у курьера и просмотр (фото во весь экран, PDF — окно с кнопками) ---------- */
+.cb-input-wrap>input:first-child{padding-left:16px}
+.pt .pa.has-doc>.btn-done{grid-column:1/-1}
+.pt .pa>.rd-pair{grid-column:1/-1;order:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px}
+.rd-pair>*{min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;font-size:14px}
+.btn-doc,.mc-doc,.doc-done{color:var(--acc)!important;background:var(--acc-bg)!important;box-shadow:none!important;font-weight:650}
+.mc-doc{width:100%;margin-top:8px}
+.doc-done{width:calc(100% - 32px);margin:0 16px 16px}
+.crow-doc{font-size:17px;line-height:1}
+.docv{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:rgba(6,10,22,.94);color:#fff;animation:docvIn .2s ease;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@keyframes docvIn{from{opacity:0}to{opacity:1}}
+.docv-bar{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.docv-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.docv-t b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.docv-t small{font-size:12px;color:rgba(255,255,255,.6)}
+.docv-btn{display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.12);color:#fff;font-weight:650;font-size:14px;text-decoration:none}
+.docv-x{width:40px;height:40px;min-height:40px;padding:0;border-radius:20px;background:rgba(255,255,255,.14);color:#fff;font-size:18px;box-shadow:none}
+.docv-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:8px 12px 16px;overflow:auto}
+.docv-img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;background:#fff;touch-action:pinch-zoom;animation:docvUp .25s ease}
+@keyframes docvUp{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.docv-frame{flex:1;width:min(1000px,100%);min-height:0;border:0;border-radius:12px;background:#fff}
+.docv-pdf{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;width:min(360px,100%);animation:docvUp .25s ease}
+.docv.pdf .docv-frame+.docv-pdf{flex-direction:row;flex-wrap:wrap;justify-content:center;width:auto}
+.docv.pdf .docv-frame+.docv-pdf .docv-ic,.docv.pdf .docv-frame+.docv-pdf>b{display:none}
+.docv-ic{width:72px;height:88px;border-radius:14px;background:linear-gradient(160deg,#3B5BDB,#2A45B8);display:grid;place-items:center;font-weight:800;letter-spacing:.04em;box-shadow:0 12px 30px -10px rgba(59,91,219,.8)}
+.docv-pdf b{font-size:16px;word-break:break-word}
+.docv-pdf small{color:rgba(255,255,255,.65);font-size:13px}
+.docv-open,.docv-dl{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:0 18px;border-radius:16px;font-weight:700;font-size:16px;text-decoration:none;box-sizing:border-box}
+.docv-open{background:#3B5BDB;color:#fff}
+.docv-dl{background:rgba(255,255,255,.12);color:#fff;box-shadow:none}
+.docv.pdf .docv-frame+.docv-pdf .docv-open,.docv.pdf .docv-frame+.docv-pdf .docv-dl{width:auto;min-height:44px}
+@media(prefers-reduced-motion:reduce){.docv,.docv-img,.docv-pdf{animation:none}}

@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=51">
+<link rel="stylesheet" href="style.css?v=52">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -116,8 +116,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=49"></script>
-<script src="fbs.js?v=40"></script>
+<script src="config.js?v=50"></script>
+<script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script>
@@ -176,6 +176,21 @@ function parsePacksKg(str, info) {  // Сначала точный вес Ozon, 
   return {packs: p, kg: info?.ozon?.weight || kg};
 }
 
+// Накладная ЦБ / УУЦБ, которую прикрепил менеджер (или бот к Ozon-заказу): открывается по ключу курьера, только свои заказы
+let CDOCS = {};
+function docRemember(rows, all) {
+  if (all) CDOCS = {};
+  for (const r of rows || []) if (r && r.posting && r.doc && r.doc.name) CDOCS[r.posting] = r.doc;
+}
+const docOfRow = r => r ? (r.doc && r.doc.name ? r.doc : CDOCS[r.posting]) || null : null;
+const docBtnHtml = (r, cls) => `<button type="button" class="${cls}" data-doc="${e(r.posting)}">📄 Открыть накладную</button>`;
+if (typeof document !== "undefined") document.addEventListener("click", ev => {
+  const t = ev.target.closest && ev.target.closest("[data-doc]");
+  if (!t) return;
+  ev.preventDefault(); ev.stopPropagation();
+  docOpenFor(KEY, t.dataset.doc, t);
+}, true);
+
 function stepsHtml(r) {
   const n = courierNotes(r.courier_comment);
   const done = r.status === "Доставлен";
@@ -226,7 +241,7 @@ function card(r, next, n) {
       : a ? `<span class="n g">${ic("calcheck", "s")}</span>` : `<span class="n a">${ic("clock", "s")}</span>`;
     const state = done ? r.status.toLowerCase() : a ? agreedLabel(a).toLowerCase() : "не согласовано";
     const {tel} = telOf(r);
-    const acts = done ? "" : `<span class="crow-act">${tel ? `<a class="crow-btn" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}</a>` : ""}<a class="crow-btn" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener" aria-label="Маршрут">${ic("nav")}</a></span>`;
+    const acts = done ? "" : `<span class="crow-act">${tel ? `<a class="crow-btn" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}</a>` : ""}${docOfRow(r) ? `<button type="button" class="crow-btn crow-doc" data-doc="${e(r.posting)}" aria-label="Открыть накладную">📄</button>` : ""}<a class="crow-btn" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener" aria-label="Маршрут">${ic("nav")}</a></span>`;
     return `<div class="crow${r.posting === FOCUS ? " hl" : ""}" data-row="${e(r.posting)}">${mark}` +
       `<button type="button" class="crow-hit" data-row="${e(r.posting)}"><span class="crow-main"><b>${e(r.address || r.cb)}</b>` +
       `<span class="mut">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")} · ${e(whenText(r) || state)}${done ? "" : cashBlock(r, true)}</span></span>` +
@@ -253,10 +268,11 @@ ${transferRow}
 <div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `~${kg} кг` : "—"}</b></div>
 <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
 ${noteBlock(r.comment, "note")}
-${done ? `<div class="done-line">${ic("checkc")}Доставлен${r.delivered_at ? " " + e(r.delivered_at) : ""}</div>` : `<div class="pa calls-${calls.length}">
+${done ? `<div class="done-line">${ic("checkc")}Доставлен${r.delivered_at ? " " + e(r.delivered_at) : ""}</div>${docOfRow(r) ? docBtnHtml(r, "ghost full doc-done") : ""}` : `<div class="pa calls-${calls.length}${docOfRow(r) ? " has-doc" : ""}">
 ${calls.join("")}
 <button type="button" class="${a ? "soft" : "tint"} full btn-agree" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить согласование" : "Согласовал доставку"}</button>
-<a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>
+${docOfRow(r) ? `<div class="rd-pair"><a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>${docBtnHtml(r, "ghost btn-doc")}</div>`
+  : `<a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>`}
 <button type="button" class="ok btn-done" data-done="${e(r.posting)}">${ic("check")}Доставлено</button>
 ${isReturnRow(r) ? "" : `<button type="button" class="ghost full" data-transfer="${e(r.posting)}">${ic("swap")}${tr ? "Изменить запрос передачи" : "Передать другому курьеру"}</button>`}</div>`}
 </div>`;
@@ -704,6 +720,7 @@ ${cashBlock(r)}
 ${stepsHtml(r)}
 <div class="mc-a1${call ? "" : " one"}">${call ? `<a class="btn ghost mc-call" href="${e(call)}">${ic("phone")}${tel ? "Позвонить" : "Прорабу"}</a>` : ""}
 <a class="btn mc-go" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Поехать</a></div>
+${docOfRow(r) ? docBtnHtml(r, "ghost mc-doc") : ""}
 <div class="mc-a2${second ? "" : " one"}">${second}<button type="button" class="${fresh ? "soft" : "ok"}" data-done="${e(r.posting)}">${ic("check")}Доставлено</button></div>
 </div>`;
 }
@@ -900,6 +917,7 @@ async function load() {
       ME_NAME = view.name; drawWho();
     } else if (!ME_NAME) api({action: "me"}).then(m => { ME_NAME = m && m.name || MAIN_COURIER; drawWho(); }).catch(() => { ME_NAME = MAIN_COURIER; });
     ROWS = applyPending(rows);
+    docRemember(rows, true);
     PAYS_ERR = "";
     try { PAYS = await api({action: "payments"}); if (view) PAYS = paysOfCid(PAYS, view.cid, view.list); }
     catch (err) { PAYS = null; if (!/Неизвестное действие/.test(err.message || "")) PAYS_ERR = "Не удалось загрузить выплаты"; }
@@ -914,6 +932,7 @@ async function load() {
     const c = cacheGet();
     if (c && Array.isArray(c.rows) && c.rows.length) {
       ROWS = applyPending(c.rows);
+      docRemember(c.rows, true);
       PAYS = c.pays;
       PAYS_ERR = c.paysErr || "";
       OFFLINE = true;

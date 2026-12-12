@@ -241,7 +241,7 @@ assert.equal(alW.chips[1].v, '~12.5 кг');
 // alarm.js и страницы подключают одинаковую версию
 for (const f of ['index.html', 'courier.html', 'alarm-test.html']) assert.match(read(f), /alarm\.js\?v=39/);
 assert.match(read('sw.js'), /SW_VERSION = "v\d+-[a-z-]+"/);  // версия меняется с каждым выпуском
-assert.match(read("sw.js"), /config\.js\?v=49/);
+assert.match(read("sw.js"), /config\.js\?v=50/);
 assert.match(read('style.css'), /@media \(min-width: 1100px\)/);
 assert.match(read('index.html'), /desk-split/);
 assert.match(read('courier.html'), /min-width: 1100px/);

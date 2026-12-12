@@ -373,6 +373,7 @@ function dealerRoute(req) {
   }
   if (a === "notice") return null;
   if (a === "payments") return [];
+  if ((a === "upload_doc" || a === "delete_doc" || a === "get_doc") && typeof MC_docAction_ === "function") return MC_docAction_(a, req, me);  // накладные — только DL-…
   throw new Error("Нет доступа");
 }
 
@@ -1021,7 +1022,10 @@ function dealerSyncTick() {
   catch (e) { console.error("Дилеры: синхронизация: " + e); }
   try { DL_autoAssign_(stats); }  // новые заказы без курьера → курьерам (Couriers.gs), под той же блокировкой
   catch (e) { console.error("Автораспределение: " + e); }
-  finally { lock.releaseLock(); }
+  finally {
+    if (typeof MC_docCleanupTry_ === "function") MC_docCleanupTry_();  // раз в сутки: старые накладные доставленных / отменённых
+    lock.releaseLock();
+  }
   return stats;
 }
 /** Автораспределение после синхронизации (блокировка уже взята) */
