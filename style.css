@@ -967,3 +967,21 @@ html,body{max-width:100%;overflow-x:clip}
 .sheet-panel input:not([type=checkbox]):not([type=radio]):not([type=file]),.sheet-panel select{width:100%}
 .sheet-panel input[type=date],.sheet-panel input[type=time],.sheet-panel input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;width:100%}
 @media(max-width:720px){.sheet-panel{touch-action:pan-y pinch-zoom}}
+/* Магазин заказа у курьера: Рэми Ozon и Яндекс Маркет (только название) */
+.src{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src.remi{background:rgba(124,58,237,.12);color:#6D28D9}
+.src.ym{background:rgba(255,204,0,.24);color:#7A5B00}
+:root[data-theme="dark"] .src.remi{color:#C4A6FF}
+:root[data-theme="dark"] .src.ym{color:#FFD84D}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .src.remi{color:#C4A6FF}:root:not([data-theme="light"]) .src.ym{color:#FFD84D}}
+/* Код получения Яндекс Маркета (ЕАС): шторка снизу, не шире экрана */
+.ym-eac{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center;background:rgba(8,12,20,.5);padding:16px 16px max(16px,env(safe-area-inset-bottom));overflow:hidden}
+.ym-eac[hidden]{display:none}
+.ym-eac-card{width:100%;max-width:420px;min-width:0;box-sizing:border-box;background:var(--card);border-radius:18px;padding:18px;display:grid;gap:8px}
+.ym-eac-card b{font-size:17px}
+.ym-eac-card p{margin:0;font-size:14px;color:var(--mut)}
+.ym-eac-card small{color:var(--mut)}
+.ym-eac-card form{display:grid;gap:10px;margin-top:4px;min-width:0}
+.ym-eac-card input{width:100%;max-width:100%;box-sizing:border-box;height:52px;font-size:22px;letter-spacing:.2em;text-align:center}
+.ym-eac-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ym-eac-row button{min-width:0}

@@ -9,7 +9,8 @@
  * У основного курьера (Рашад) ключ по умолчанию — CONFIG.COURIER_KEY из Код.gs: его ссылка не меняется.
  * Если владелец перевыпустит ключ Рашада в приложении, новый ключ запишется в реестр, старый перестанет работать.
  *
- * Лист «Доставки»: справа от «Долгота» два служебных столбца — «ID курьера» и «Версия» (создаются сами).
+ * Лист «Доставки»: справа от «Долгота» служебные столбцы — «ID курьера», «Версия» и «Источник» (создаются сами).
+ * «Источник» — магазин заказа (ozon_almaly / ozon_remi / ym_remi / dealer, см. Sources.gs); пусто — по номеру и «Ozon: {src}».
  * Строки без «ID курьера» считаются заказами Рашада (кроме дилерских «Не назначен»).
  *
  * В route() Код.gs (после строки Дилеров):
@@ -41,6 +42,7 @@ var MC_COLORS = ["#3B63F0", "#8B5CF6", "#F97316", "#DB2777", "#0EA5E9", "#65A30D
 var MC_FBS_WH = "1020005035230080";
 var MC_CID_HEAD = "ID курьера";
 var MC_VER_HEAD = "Версия";
+var MC_SRC_HEAD = "Источник";  // ozon_almaly | ozon_remi | ym_remi | dealer — Sources.gs (19 столбцов COLS не трогаем)
 var MC_PAY_EXT = [["courier_id", "ID курьера"], ["from", "Период с"], ["to", "Период по"]];
 var MC_UNASSIGNED = "Не назначен";
 var MC_GEO_KEEP = 50;
@@ -214,6 +216,23 @@ function MC_stripTransfer(cc) {
 }
 
 function MC_isDl(p) { return /^DL-\d+$/.test(String(p || "").trim()); }
+function MC_isYm(p) { return /^YM-\d+$/i.test(String(p || "").trim()); }  // заказ Яндекс Маркета (не возврат YM-…-R)
+/** Источник строки: Sources.gs (SRC_normSource), без него — по номеру (DL- / YM-), иначе ozon_almaly */
+function MC_srcOf(source, posting, comment) {
+  if (typeof SRC_normSource === "function") return SRC_normSource(source, posting, comment);
+  if (MC_isDl(posting)) return "dealer";
+  if (/^YM-\d+(-R)?$/i.test(String(posting || "").trim())) return "ym_remi";
+  var s = String(source || "").trim();
+  return s === "ozon_remi" ? s : "ozon_almaly";
+}
+/** eac_required из «Ozon: {...}» комментария */
+function MC_eacOf(comment) {
+  var lines = String(comment || "").split("\n");
+  for (var i = 0; i < lines.length; i++) if (lines[i].indexOf("Ozon: ") === 0) {
+    try { return !!(JSON.parse(lines[i].slice(6)) || {}).eac_required; } catch (e) { return false; }
+  }
+  return false;
+}
 /** Служебная строка «Дилер: {json}» из комментария (как DL_meta, но без Dealers.gs) */
 function MC_dlMeta(comment) {
   var lines = String(comment || "").split("\n");
@@ -520,21 +539,23 @@ function MC_whoami_(key) {
 function MC_ext_(sh, create) {
   var width = Math.max(sh.getLastColumn(), KEYS.length);
   var head = sh.getRange(1, 1, 1, width).getDisplayValues()[0].map(function (h) { return String(h).trim(); });
-  var cid = head.indexOf(MC_CID_HEAD) + 1, ver = head.indexOf(MC_VER_HEAD) + 1;
-  if ((!cid || !ver) && create) {
+  var cid = head.indexOf(MC_CID_HEAD) + 1, ver = head.indexOf(MC_VER_HEAD) + 1, src = head.indexOf(MC_SRC_HEAD) + 1;
+  if ((!cid || !ver || !src) && create) {
     var right = Math.max(width, KEYS.length);
     while (right > KEYS.length && !head[right - 1]) right--;
     if (!cid) { cid = ++right; sh.getRange(1, cid).setValue(MC_CID_HEAD).setFontWeight("bold"); }
     if (!ver) { ver = ++right; sh.getRange(1, ver).setValue(MC_VER_HEAD).setFontWeight("bold"); }
+    if (!src) { right = Math.max(right, cid, ver); src = ++right; sh.getRange(1, src).setValue(MC_SRC_HEAD).setFontWeight("bold"); }
     sh.getRange(1, cid, sh.getMaxRows(), 1).setNumberFormat("@");
     sh.getRange(1, ver, sh.getMaxRows(), 1).setNumberFormat("@");
+    sh.getRange(1, src, sh.getMaxRows(), 1).setNumberFormat("@");
   }
-  return {cid: cid, ver: ver};
+  return {cid: cid, ver: ver, src: src};
 }
 /** Все строки с courier_id (вычисленным) и версией; _n — номер строки листа */
 function MC_read_() {
   var sh = sheet(), ext = MC_ext_(sh, false), reg = MC_registry_();
-  var width = Math.max(KEYS.length, ext.cid, ext.ver), last = sh.getLastRow();
+  var width = Math.max(KEYS.length, ext.cid, ext.ver, ext.src || 0), last = sh.getLastRow();
   var rows = [];
   if (last >= 2) {
     sh.getRange(2, 1, last - 1, width).getDisplayValues().forEach(function (v, i) {
@@ -544,6 +565,7 @@ function MC_read_() {
       var raw = ext.cid ? String(v[ext.cid - 1] || "").trim() : "";
       r.ver = ext.ver ? String(v[ext.ver - 1] || "") : "";
       r.courier_id = MC_cidOf({courier_id: raw, courier: r.courier}, reg);
+      r.source = MC_srcOf(ext.src ? String(v[ext.src - 1] || "").trim() : "", r.posting, r.comment);
       Object.defineProperty(r, "_n", {value: i + 2, enumerable: false});
       Object.defineProperty(r, "_raw", {value: raw, enumerable: false});
       rows.push(r);
@@ -563,6 +585,7 @@ function MC_put_(sh, n, row) {
   sh.getRange(n, 1, 1, KEYS.length).setValues([KEYS.map(function (k) { return cell(k, row[k]); })]);
   if (ext.ver === ext.cid + 1) sh.getRange(n, ext.cid, 1, 2).setValues([[row.courier_id || "", String(row.ver || "")]]);
   else { sh.getRange(n, ext.cid).setValue(row.courier_id || ""); sh.getRange(n, ext.ver).setValue(String(row.ver || "")); }
+  if (ext.src) sh.getRange(n, ext.src).setValue(MC_srcOf(row.source, row.posting, row.comment));
 }
 function MC_strip_(r) {
   var o = {};
@@ -664,6 +687,12 @@ function courierRoute(req) {
     if (a === "pay") return MC_lock_(function () { return MC_pay_(req.data || {}); });
     if (a === "where_all") return MC_whereAll_();
     if (a === "push_targets") return MC_pushTargets_();
+    // источники заказов — Sources.gs (ключи магазинов только в свойствах скрипта)
+    if (a === "sources_meta") return MC_srcNeed_("SRC_meta_")();
+    if (a === "remi_ozon_list") return MC_srcNeed_("SRC_remiList_")();
+    if (a === "remi_ozon_proxy") return MC_srcNeed_("SRC_remiProxy_")(req.path, req.payload || {});
+    if (a === "ym_orders") return MC_srcNeed_("SRC_ymOrders_")();
+    if (a === "ym_deliver") return MC_ymDeliverAction_(req, me);
     return undefined;  // where, unpay, notice, subscribe владельца, ozon_slots, push_test — как раньше
   }
 
@@ -685,8 +714,31 @@ function courierRoute(req) {
   if (a === "notice") return JSON.parse(MC_props_().getProperty(MC_noticeProp_(c)) || "null");
   if (a === "ping") return MC_lock_(function () { return MC_ping_(c, req.data || {}); });
   if (a === "ozon_slots") return c.main ? undefined : [];
+  if (a === "ym_deliver") return MC_ymDeliverAction_(req, me);  // только свой YM-заказ (проверка внутри)
+  if (a === "sources_meta" || a === "remi_ozon_list" || a === "remi_ozon_proxy" || a === "ym_orders") throw new Error("Нет доступа");
   if (a === "couriers") return [MC_public(c, false)];
   throw new Error("Нет доступа");
+}
+
+function MC_srcNeed_(name) {
+  var fn = typeof globalThis !== "undefined" ? globalThis[name] : this[name];
+  if (typeof fn !== "function") throw new Error("Не подключён файл Sources.gs");
+  return fn;
+}
+/** Право закрыть YM-заказ в Маркете: менеджер или курьер, на котором этот заказ */
+function MC_ymCan(me, row) {
+  if (!me || !row || !MC_isYm(row.posting)) return false;
+  if (me.role === "admin") return true;
+  return me.role === "courier" && !!me.c && row.courier_id === me.c.id;
+}
+function MC_ymDeliverAction_(req, me) {
+  var posting = String(req.posting || (req.order_id ? "YM-" + req.order_id : "")).trim();
+  if (!MC_isYm(posting)) throw new Error("Это не заказ Яндекс Маркета");
+  var f = MC_find_(posting);
+  if (me.role !== "admin" && !MC_ymCan(me, f.row)) throw new Error("Нет доступа");
+  var d = req.data || {};
+  return MC_srcNeed_("SRC_ymDeliver_")(posting, d.eac_code != null ? d.eac_code : req.eac_code,
+    {eac_required: !!(d.eac_required || (f.row && MC_eacOf(f.row.comment)))});
 }
 
 function MC_couriers_(withKey) {
@@ -754,6 +806,9 @@ function MC_createAuto_(d, on) {
 function MC_create_(d, jwts) {
   if (!d.posting) throw new Error("Нет номера отправления");
   if (MC_isFbs(d)) throw new Error("FBS-склад " + MC_FBS_WH + " курьеру не отправляется");
+  var srcId = MC_srcOf(d.source, d.posting, d.comment);
+  if (srcId === "ozon_remi" && typeof SRC_isRemiFbs === "function" && SRC_isRemiFbs(d.warehouse_id, d.warehouse))
+    throw new Error("FBS-склад «Рэми Керамик» курьеру не отправляется");
   var all = MC_read_(), reg = all.reg;
   if (all.rows.some(function (r) { return String(r.posting).trim() === String(d.posting).trim(); })) throw new Error("Заказ " + d.posting + " уже у курьера");
   // «Авто» в окне отправки — всегда автораспределение. Курьер не указан совсем (так создаёт бот Макса) — автораспределение,
@@ -773,7 +828,7 @@ function MC_create_(d, jwts) {
   if (!c) throw new Error("Курьер не найден");
   if (c.active === false) throw new Error("Курьер " + c.name + " отключён");
   var row = Object.assign({date: ""}, d, {
-    courier: c.name, courier_id: c.id, ver: "1",
+    courier: c.name, courier_id: c.id, ver: "1", source: srcId,
     status: "Новый", sent: now(), pay: (Number(d.delivery) || 0) + (Number(d.lift) || 0),
     delivered_at: "", courier_comment: "",
   });
@@ -824,6 +879,17 @@ function MC_update_(posting, d, me) {
   if (me.role === "courier" && cur.status === "Отменён" && next.status !== "Отменён") throw new Error("Заказ отменён");
   if (next.status === "Доставлен" && cur.status !== "Доставлен") next.delivered_at = now();
   if (next.status !== "Доставлен" && cur.status === "Доставлен") next.delivered_at = "";
+  if (data.source !== undefined && me.role === "admin") next.source = MC_srcOf(data.source, cur.posting, next.comment);
+  next.source = MC_srcOf(next.source, cur.posting, next.comment);
+  // Яндекс Маркет: «Доставлен» по YM-… сразу закрываем и в Маркете (DELIVERED, с кодом ЕАС, если он нужен).
+  // Нужен код, а его нет или он неверный — строку не трогаем: страница попросит код у покупателя и повторит запрос.
+  var ym = null;
+  if (next.status === "Доставлен" && cur.status !== "Доставлен" && MC_isYm(cur.posting) && !data.ym_synced) {
+    if (typeof SRC_ymDeliver_ === "function") {
+      ym = SRC_ymDeliver_(cur.posting, data.eac_code, {eac_required: !!data.eac_required || MC_eacOf(next.comment) || MC_eacOf(cur.comment)});
+      if (!ym.ok && ym.eac_required) throw new Error("EAC_REQUIRED: " + (ym.error || "Нужен код получения ЯМ (ЕАС)"));
+    } else ym = {ok: false, error: "Не подключён файл Sources.gs"};
+  }
   next.ver = String((Number(cur.ver) || 0) + 1);
   next.courier_id = cur.courier_id;
   var c = MC_byId(reg, cur.courier_id);
@@ -831,7 +897,9 @@ function MC_update_(posting, d, me) {
   MC_put_(f.all.sh, cur._n, next);
   if (me.role === "courier") MC_notifyOwner_(cur, next, me.c.name);
   if (isDl && typeof DL_afterChange_ === "function") next = DL_afterChange_(cur, next);
-  return MC_strip_(next);
+  var out = MC_strip_(next);
+  if (ym) { out.ym_delivered = !!ym.ok; out.ym_eac_required = false; if (ym.already) out.ym_already = true; if (!ym.ok) out.ym_error = ym.error || "Яндекс Маркет не принял"; }
+  return out;
 }
 
 /**
@@ -1609,4 +1677,5 @@ if (typeof module !== "undefined") module.exports = {MC_fixName: MC_fixName, MC_
   MC_cbNorm: MC_cbNorm, MC_docMime: MC_docMime, MC_docB64: MC_docB64, MC_docB64Size: MC_docB64Size, MC_docName: MC_docName,
   MC_docCheckUpload: MC_docCheckUpload, MC_docCan: MC_docCan, MC_docPublic: MC_docPublic, MC_docStale: MC_docStale, MC_docMs: MC_docMs,
   MC_DOC_MAX: MC_DOC_MAX,
-  MC_parseTransfer: MC_parseTransfer, MC_stripTransfer: MC_stripTransfer};
+  MC_parseTransfer: MC_parseTransfer, MC_stripTransfer: MC_stripTransfer,
+  MC_isYm: MC_isYm, MC_srcOf: MC_srcOf, MC_eacOf: MC_eacOf, MC_ymCan: MC_ymCan, MC_SRC_HEAD: MC_SRC_HEAD};

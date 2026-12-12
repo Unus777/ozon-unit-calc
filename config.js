@@ -11,7 +11,14 @@ async function sheetApi(payload) {
     const r = await fetch(SCRIPT_URL, {method: "POST", body: JSON.stringify(payload),
       headers: {"Content-Type": "text/plain;charset=utf-8"}});
     const out = await r.json();
-    if (!out.ok) throw new Error(out.error);
+    if (!out.ok) {
+      // Яндекс Маркет просит код получения (ЕАС): скрипт присылает «EAC_REQUIRED: …» — помечаем ошибку, текст без метки
+      const msg = String(out.error || "Ошибка таблицы"), eac = !!out.eac_required || /^EAC_REQUIRED:\s*/.test(msg);
+      const err = new Error(msg.replace(/^EAC_REQUIRED:\s*/, ""));
+      if (eac) err.eac_required = true;
+      err.server = true;
+      throw err;
+    }
     return out.result;
   } finally { if (!quiet) loadBar(false); }
 }
@@ -282,11 +289,51 @@ function foremanPhone(value) {
   return "+" + phone;
 }
 
-function deliveryComment({note, time, foreman, agreed, ozon, ret, dealer}) {
+// src — магазин (ozon_almaly / ozon_remi / ym_remi) и eac_required (ЯМ ждёт код получения) живут внутри «Ozon: {...}»
+function deliveryComment({note, time, foreman, agreed, ozon, ret, dealer, src, eac_required}) {
+  const oz = ozon || src || eac_required ? Object.assign({}, ozon || {}, src ? {src} : {}, eac_required ? {eac_required: true} : {}) : null;
   return [String(note || "").trim(), time && "Время доставки: " + String(time).trim(),
     foreman && "Телефон прораба: " + foremanPhone(foreman), agreementLine(agreed),
-    ozon && "Ozon: " + JSON.stringify(ozon), ret && RETURN_LINE + JSON.stringify(ret),
+    oz && "Ozon: " + JSON.stringify(oz), ret && RETURN_LINE + JSON.stringify(ret),
     dealer && DEALER_LINE + JSON.stringify(dealer)].filter(Boolean).join("\n");
+}
+
+// ---------- Источники заказов (магазины): тот же список, что SRC_normSource в Sources.gs ----------
+const SOURCES = {
+  ozon_almaly: {label: "Алмалы Ozon", short: "Алмалы", cls: "oz"},
+  ozon_remi: {label: "Рэми Ozon", short: "Рэми", cls: "remi"},
+  ym_remi: {label: "Яндекс Маркет", short: "ЯМ", cls: "ym"},
+  dealer: {label: "Дилер", short: "Дилер", cls: "dl"},
+};
+const SOURCE_FILTERS = ["ozon_almaly", "ozon_remi", "ym_remi"];
+const isYmPosting = p => /^YM-\d+(-R)?$/i.test(String(p || "").trim());
+function sourceAlias(s) {
+  s = String(s || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (!s) return "";
+  if (SOURCES[s]) return s;
+  if (/^(ym|yandex|ям|яндекс|market)/.test(s)) return "ym_remi";
+  if (/remi|рэми|реми/.test(s)) return "ozon_remi";
+  if (/almal|алмал|^ozon$/.test(s)) return "ozon_almaly";
+  if (/^(dl|dealer|дилер)/.test(s)) return "dealer";
+  return "";
+}
+function sourceId(source, posting, comment) {
+  if (/^DL-\d+$/.test(String(posting || "").trim())) return "dealer";
+  if (isYmPosting(posting)) return "ym_remi";
+  let s = sourceAlias(source);
+  if (!s && comment) { try { s = sourceAlias(((deliveryDetails(comment) || {}).ozon || {}).src); } catch { s = ""; } }
+  if (s === "dealer" || s === "ym_remi") s = "";
+  return s || "ozon_almaly";
+}
+// {id, label, short, cls}: строка листа ({source, posting, comment}) или (source, posting, comment)
+function sourceMeta(source, posting, comment) {
+  if (source && typeof source === "object") return sourceMeta(source.source || source._source, source.posting || source.posting_number, source.comment);
+  const id = sourceId(source, posting, comment);
+  return Object.assign({id}, SOURCES[id]);
+}
+function sourceBadge(meta) {
+  const m = meta && meta.id ? meta : typeof meta === "string" && SOURCES[meta] ? Object.assign({id: meta}, SOURCES[meta]) : sourceMeta(meta);
+  return `<span class="src-b s-${m.cls}" title="Магазин: ${m.label}">${m.label}</span>`;
 }
 
 // ---------- Дилеры: строки «DL-0001» в листе «Доставки», служебная строка «Дилер: {…}» в комментарии ----------

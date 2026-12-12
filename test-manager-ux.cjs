@@ -184,12 +184,12 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
   });
 
   // ---------- кеш ----------
-  await t("кеш: sw.js v63 и ?v= у изменённых файлов", () => {
-    assert.match(read("sw.js"), /SW_VERSION = "v63-/);
-    assert.match(read("sw.js"), /config\.js\?v=53/);
+  await t("кеш: sw.js v64 и ?v= у изменённых файлов", () => {
+    assert.match(read("sw.js"), /SW_VERSION = "v64-/);
+    assert.match(read("sw.js"), /config\.js\?v=54/);
     const idx = read("index.html"), cr = read("courier.html");
-    for (const s of ["config.js?v=53", "style.css?v=55", "manager.css?v=16", "dealers.js?v=12", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
-    for (const s of ["config.js?v=53", "style.css?v=55"]) assert.ok(cr.includes(s), s);
+    for (const s of ["config.js?v=54", "style.css?v=56", "manager.css?v=17", "dealers.js?v=12", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=54", "style.css?v=56"]) assert.ok(cr.includes(s), s);
   });
   await t("метки курьеров на карте: «Имя · N мин назад», без времени и «в пути»", () => {
     assert.match(read("index.html"), /rm-tag">\$\{e\(c\.name \+ " · " \+ fr\.age\)\}/);

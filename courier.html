@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=55">
+<link rel="stylesheet" href="style.css?v=56">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -116,7 +116,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=53"></script>
+<script src="config.js?v=54"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -343,7 +343,36 @@ const ozMark = r => { const o = courierNotes(r.courier_comment).ozdate; return o
 async function ozLoadSlots() { return; }  // отключено
 async function ozPushDate() { return {kind: "skip"}; }  // отключено
 // Источник заказа и наличные от клиента (заказы дилеров). Цену дилера сервер курьеру не отдаёт.
-function srcTag(r) { return isDealerRow(r) ? '<span class="src dl">Дилер</span>' : '<span class="src oz">Ozon</span>'; }
+// Бейдж магазина: Алмалы Ozon / Рэми Ozon / Яндекс Маркет / Дилер — только название, без денег магазина
+function srcTag(r) {
+  if (isDealerRow(r)) return '<span class="src dl">Дилер</span>';
+  const m = sourceMeta(r && r.source, r && r.posting, r && r.comment);
+  return `<span class="src ${m.cls}">${e(m.label)}</span>`;
+}
+// Яндекс Маркет: нужен ли код получения (ЕАС) от покупателя — метка из «Ozon: {...}»
+const ymEacNeed = r => !!r && isYmPosting(r.posting) && !!((deliveryDetails(r.comment).ozon || {}).eac_required);
+function askEac(posting, data, el, msg) {
+  let m = document.getElementById("modal-ym-eac");
+  if (!m) { m = document.createElement("div"); m.id = "modal-ym-eac"; m.className = "ym-eac"; document.body.append(m); }
+  const r = ROWS.find(x => x.posting === posting) || {};
+  m.hidden = false;
+  m.innerHTML = `<div class="ym-eac-card" role="dialog" aria-modal="true" aria-labelledby="ymEacT">
+<b id="ymEacT">Код получения Яндекс Маркета (ЕАС)</b>
+<p>${e(msg || "Попросите у покупателя код из приложения Маркета и введите его — без кода заказ в Маркете не закроется.")}</p>
+<small>${e(r.cb || posting)}</small>
+<form data-ymeac="${e(posting)}"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required placeholder="Код покупателя" aria-label="Код получения Яндекс Маркета">
+<div class="ym-eac-row"><button type="button" class="ghost" data-ymeac-cancel>Отмена</button><button class="ok">Подтвердить</button></div></form></div>`;
+  const f = m.querySelector("form"), close = () => { m.hidden = true; m.innerHTML = ""; if (el) el.disabled = false; };
+  m.querySelector("[data-ymeac-cancel]").onclick = close;
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const code = String(f.code.value || "").trim();
+    if (!code) return;
+    m.hidden = true; m.innerHTML = "";
+    save(posting, Object.assign({}, data, {eac_code: code}), el);
+  };
+  setTimeout(() => { try { f.code.focus(); } catch {} }, 50);
+}
 function cashBlock(r, compact) {
   const c = dealerCash(r);
   if (!c) return "";
@@ -887,7 +916,10 @@ async function flushPending() {
     try {
       const r = await api({action: "update", posting: p.posting, data: p.data});
       ROWS = ROWS.map(x => x.posting === p.posting ? r : x);
-    } catch { left.push(p); }
+    } catch (err) {
+      if (err && err.eac_required) toast("Яндекс Маркет: нужен код получения — откройте заказ и нажмите «Доставлен» ещё раз", true);
+      else left.push(p);
+    }
   }
   pendingSet(left);
   if (left.length < q.length) { cachePut(); draw(); }
@@ -1021,6 +1053,8 @@ function toastUndo(msg, undo) {
   t.timer = setTimeout(() => { t.classList.remove("show"); t.innerHTML = ""; }, 8000);
 }
 async function save(posting, data, el) {
+  const row0 = ROWS.find(x => x.posting === posting);
+  if (data.status === "Доставлен" && !data.eac_code && ymEacNeed(row0) && row0.status !== "Доставлен") { askEac(posting, data, el); return false; }
   try {
     if (pendingGet().length) await flushPending();
     const merged = Object.assign({}, (pendingGet().find(p => p.posting === posting) || {}).data, data);
@@ -1039,6 +1073,7 @@ async function save(posting, data, el) {
     }
     return true;
   } catch (err) {
+    if (err && err.eac_required) { askEac(posting, data, el, err.message); return false; }  // Маркет ждёт код — не в очередь
     queuePending(posting, data);
     applyLocal(posting, data);
     cachePut();

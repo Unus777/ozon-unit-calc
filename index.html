@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=55">
-<link rel="stylesheet" href="manager.css?v=16">
+<link rel="stylesheet" href="style.css?v=56">
+<link rel="stylesheet" href="manager.css?v=17">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -225,7 +225,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=53"></script>
+<script src="config.js?v=54"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -309,13 +309,57 @@ function attributeItems(body) {
   return [];
 }
 
+// ---------- Источники: Ozon «Рэми Керамик» (через скрипт таблицы, ключ Рэми в браузер не попадает) и Яндекс Маркет (DBS) ----------
+let SRC_OF = {};  // номер отправления → источник (для заказов не из Ozon ООО «Алмалы-Керамик»)
+let SRC_STATE = {ozon_remi: {configured: null, error: ""}, ym_remi: {configured: null, error: ""}};
+let EXTRA_LAST = null, EXTRA_TS = 0;
+const EXTRA_TTL = 5 * 60e3;  // фоновая сверка раз в 2 минуты не дёргает Маркет и Ozon Рэми чаще раза в 5 минут
+function srcOfPosting(num, p) {
+  const n = String(num || (p && p.posting_number) || ""), row = (typeof DELIV === "object" && DELIV && DELIV[n]) || null;
+  return sourceId((p && p._source) || SRC_OF[n] || (row && row.source) || "", n, row && row.comment);
+}
+// Тот же вызов Ozon, но для заказа своего магазина: Рэми — через remi_ozon_proxy, ЯМ — из уже загруженного заказа
+async function ozonFor(posting, path, payload) {
+  const num = typeof posting === "string" ? posting : posting && posting.posting_number;
+  const src = srcOfPosting(num, typeof posting === "object" ? posting : null);
+  if (src === "ozon_remi") return sheetApi({action: "remi_ozon_proxy", key: ADMIN(), path, payload});
+  if (src === "ym_remi") return ymLocal(num, path);
+  return ozon(path, payload);
+}
+function ymLocal(num, path) {
+  const p = (typeof ORDERS !== "undefined" && ORDERS || []).find(x => x.posting_number === num) || ((EXTRA_LAST || {}).postings || []).find(x => x.posting_number === num);
+  if (path === "/v3/posting/fbs/get") { if (!p) throw new Error("Заказ Яндекс Маркета " + num + " не найден — обновите список"); return {result: p}; }
+  if (path === "/v4/product/info/attributes") return {result: []};
+  if (path === "/v5/product/info/prices") return {items: []};
+  throw new Error("Для Яндекс Маркета это действие делается через таблицу доставок");
+}
+// Заказы Рэми Ozon и Яндекс Маркета. Ошибка или пустой источник не мешают заказам Ozon ООО — просто 0.
+async function loadExtraSources(silent) {
+  if (!ADMIN() || !SCRIPT_URL) return {postings: [], prices: {}};
+  if (silent && EXTRA_LAST && Date.now() - EXTRA_TS < EXTRA_TTL) return EXTRA_LAST;
+  const [remi, ym] = await Promise.allSettled([sheetApi({action: "remi_ozon_list", key: ADMIN()}), sheetApi({action: "ym_orders", key: ADMIN()})]);
+  const postings = [], prices = {};
+  const take = (res, id, field) => {
+    if (res.status !== "fulfilled" || !res.value) { SRC_STATE[id] = {configured: null, error: String((res.reason && res.reason.message) || "нет ответа")}; return; }
+    const v = res.value, list = Array.isArray(v[field]) ? v[field] : [];
+    list.forEach(p => { p._source = id; if (id === "ozon_remi") p.status = ozStatus(p); SRC_OF[p.posting_number] = id; });
+    postings.push(...list);
+    Object.assign(prices, v.prices || {});
+    SRC_STATE[id] = {configured: !!v.configured, error: v.error || ""};
+  };
+  take(remi, "ozon_remi", "postings");
+  take(ym, "ym_remi", "orders");
+  EXTRA_LAST = {postings, prices}; EXTRA_TS = Date.now();
+  return EXTRA_LAST;
+}
+
 async function getPosting(number) {
   const plain = {posting_number: number};
   try {
-    return (await ozon("/v3/posting/fbs/get", {...plain, with: {analytics_data: true, barcodes: true, related_postings: true}})).result;
+    return (await ozonFor(number, "/v3/posting/fbs/get", {...plain, with: {analytics_data: true, barcodes: true, related_postings: true}})).result;
   } catch (err) {
     if (/: (401|403|404) /.test(err && err.message || "")) throw err;  // ключ или номер: повтор без обогащения ничего не даст
-    return (await ozon("/v3/posting/fbs/get", plain)).result;
+    return (await ozonFor(number, "/v3/posting/fbs/get", plain)).result;
   }
 }
 
@@ -324,7 +368,7 @@ async function attachAttributes(posting) {
   try {
     const offers = (posting.products || []).map(p => p.offer_id).filter(Boolean);
     if (!offers.length) return;
-    posting.product_attributes = attributeItems(await ozon("/v4/product/info/attributes", {
+    posting.product_attributes = attributeItems(await ozonFor(posting, "/v4/product/info/attributes", {
       filter: {offer_id: offers, visibility: "ALL"}, limit: 100, sort_dir: "ASC", last_id: ""}));
   } catch { posting.product_attributes = []; }
 }
@@ -365,6 +409,7 @@ async function sendToCourier(number, cbRaw, details) {
   const lift = payField(details.lift_pay, ozl.lift).value;
   let courierInfo = null;
   try { courierInfo = courierOzonData(posting); } catch {}  // кривой ответ Ozon не должен останавливать запись в таблицу
+  const source = srcOfPosting(posting.posting_number, posting), eac_required = source === "ym_remi" && !!posting.eac_required;
   const data = {
     posting: posting.posting_number,
     cb: normalizeCb(cbRaw),
@@ -373,8 +418,8 @@ async function sendToCourier(number, cbRaw, details) {
     packs: posting.products.map(p => `${p.quantity} уп ${tileFormat(p.offer_id, p.name) || p.offer_id}`).join(", "),
     unload, delivery, lift,
     ...(details.courier_id === "auto" ? {courier_id: "auto"} : details.courier_id ? {courier_id: details.courier_id, courier: courierName0(details.courier_id)} : {}),
-    date: details.date || "",
-    comment: deliveryComment({...details, ozon: courierInfo, note: [a.comment, details.note].filter(Boolean).join("\n")}),
+    date: details.date || "", source, warehouse_id: String((posting.delivery_method || {}).warehouse_id || ""),
+    comment: deliveryComment({...details, ozon: courierInfo, src: courierInfo || source !== "ozon_almaly" ? source : "", eac_required, note: [a.comment, details.note].filter(Boolean).join("\n")}),
   };
   let jwts = {}, keyWarn = "";
   try {
@@ -412,7 +457,7 @@ async function fetchPosting(number) {
   const posting = await getPosting(number);
   const offers = (posting.products || []).map(p => p.offer_id);
   const [prices] = await Promise.all([
-    ozon("/v5/product/info/prices", {filter: {offer_id: offers, visibility: "ALL"}, limit: 100}),
+    ozonFor(posting, "/v5/product/info/prices", {filter: {offer_id: offers, visibility: "ALL"}, limit: 100}),
     attachAttributes(posting),
   ]);
   return [posting, Object.fromEntries(prices.items.map(i => [i.offer_id, i]))];
@@ -439,6 +484,14 @@ async function loadOrders(silent) {
       const r = await ozon("/v5/product/info/prices", {filter: {offer_id: offers.slice(i, i + 100), visibility: "ALL"}, limit: 100});
       for (const it of r.items) prices[it.offer_id] = it;
     }
+    postings.forEach(p => { p._source = "ozon_almaly"; });
+    splashStep("Рэми Ozon и Яндекс Маркет…");
+    try {
+      const extra = await loadExtraSources(silent === true);
+      const have = new Set(postings.map(p => p.posting_number));
+      postings.push(...extra.postings.filter(p => !have.has(p.posting_number)));
+      for (const [k, v] of Object.entries(extra.prices || {})) if (!prices[k]) prices[k] = v;
+    } catch {}  // новые магазины не мешают заказам Ozon ООО
     splashStep("Сверяем доставки…");
     await loadDeliveries();
     dealersFromDeliv();
@@ -538,7 +591,7 @@ async function fillOzonPayCache(postings) {
     && !cache[p.posting_number] && new Date(p.in_process_at) > fresh && (DELIV[p.posting_number] || ["ship", "way"].includes(stage(p.status)[0]))).slice(0, 25);
   for (const p of need) {
     try {
-      const r = (await ozon("/v3/posting/fbs/get", {posting_number: p.posting_number})).result || {};
+      const r = (await ozonFor(p, "/v3/posting/fbs/get", {posting_number: p.posting_number})).result || {};
       const oz = ozonLogistics(Object.assign({prr_option: p.prr_option}, r), null);
       cache[p.posting_number] = {delivery: oz.delivery, lift: oz.lift, ts: Date.now()};
     } catch {}
@@ -567,7 +620,8 @@ async function syncDeliveredFromOzon(postings) {
     const next = deliveryStatusSync(p, d);
     if (next) {
       try {
-        DELIV[p.posting_number] = await sheetApi({action: "update", key: ADMIN(), posting: p.posting_number, data: {status: next}});
+        DELIV[p.posting_number] = await sheetApi({action: "update", key: ADMIN(), posting: p.posting_number,
+          data: {status: next, ...(isYmPosting(p.posting_number) ? {ym_synced: true} : {})}});
         if (next === "Отменён") notifyCourierCancel(d);
       } catch {}
     }
@@ -591,7 +645,7 @@ async function checkPending() {
   let changed = false;
   for (const num of nums) {
     try {
-      const st = ozStatus((await ozon("/v3/posting/fbs/get", {posting_number: num})).result);
+      const st = ozStatus((await ozonFor(num, "/v3/posting/fbs/get", {posting_number: num})).result);
       const p = ORDERS.find(x => x.posting_number === num);
       if (p && p.status !== st) { p.status = st; changed = true; }
       if (st === "delivered" || st === "cancelled") { delete pend[num]; changed = true; }
@@ -906,6 +960,19 @@ function archivePeriod() {
   if (ARCH.preset === "day") return [ARCH.from, ARCH.from];
   return ["", ""];
 }
+// Фильтр «Магазин» во вкладке «Заказы»: Все · Алмалы Ozon · Рэми Ozon · Яндекс Маркет (чипы видны и с нулём)
+let SF = store.get("src_filter") || "all";
+const srcPass = ([p]) => SF === "all" || srcOfPosting(p.posting_number, p) === SF;
+const okPass = x => cfPass(x) && srcPass(x);
+function srcBar() {
+  if (SF !== "all" && !SOURCES[SF]) SF = "all";
+  const live = (ORDERS || []).filter(p => !isFbs(p) && ["ship", "way"].includes(stage(p.status)[0]));
+  const n = id => live.filter(p => srcOfPosting(p.posting_number, p) === id).length;
+  const chips = [["all", "Все", live.length, ""]].concat(SOURCE_FILTERS.map(id => [id, SOURCES[id].label, n(id), SOURCES[id].cls]));
+  return `<div class="c-bar o-srcbar"><div><small class="m-hint">Магазин · заказы в работе</small><div class="c-fchips sf-chips" role="tablist" aria-label="Магазин">${chips.map(([id, label, cnt, cls]) =>
+    `<button type="button" role="tab" data-sf="${id}" aria-selected="${SF === id}"${cls ? ` class="sf-${cls}"` : ""}>${cls ? "<i></i>" : ""}${e(label)}<em>${cnt}</em></button>`).join("")}</div></div></div>`;
+}
+const srcBadgeOf = p => sourceBadge(sourceMeta(srcOfPosting(p.posting_number, p), p.posting_number));
 function BUCKETS() { return dayBuckets(ORDERS.map((p, i) => [p, i]), DELIV, todayIso()); }
 
 function drawOrders(anim) {
@@ -929,8 +996,8 @@ function drawOrders(anim) {
   if (FIND) { box.innerHTML = searchHtml(); return; }
   if (OTAB === "fbs") { box.innerHTML = `<button type="button" class="m-btn ghost o-back" data-otab="fresh">${ic("back")}К новым заказам</button><div class="m-fbs">${fbsBoardHtml(ORDERS, {deliv: DELIV, local: loadFbsState(fbsStore()), pending: FBS_PENDING_CB})}</div>`; return; }
   let n = 0;
-  const cards = list => `<div class="o-cards">${list.filter(cfPass).map(([p, i, o]) => orderCard(p, i, n++, o)).join("")}</div>`;
-  const sec = (cls, icon, title, list, extra = "", sub = "") => (list = list.filter(cfPass)).length ? `<section class="o-sec ${cls}"><h2 class="o-sh">${ic(icon, "s")}<span>${title}</span><em>${list.length}</em>${sub ? `<small>${sub}</small>` : ""}</h2>${extra}${cards(list)}</section>` : "";
+  const cards = list => `<div class="o-cards">${list.filter(okPass).map(([p, i, o]) => orderCard(p, i, n++, o)).join("")}</div>`;
+  const sec = (cls, icon, title, list, extra = "", sub = "") => (list = list.filter(okPass)).length ? `<section class="o-sec ${cls}"><h2 class="o-sh">${ic(icon, "s")}<span>${title}</span><em>${list.length}</em>${sub ? `<small>${sub}</small>` : ""}</h2>${extra}${cards(list)}</section>` : "";
   const empty = (icon, t, s) => `<div class="m-empty"><div class="m-empty-ic">${ic(icon)}</div><b>${t}</b><p>${s}</p></div>`;
   let html = "";
   if (OTAB === "today") {
@@ -963,7 +1030,8 @@ function drawOrders(anim) {
     if (!list.length) html += empty("orders", "За этот период пусто", "Выберите другой период или день.");
   }
   if (CF !== "all" && !/o-card/.test(html) && OTAB !== "archive") html += empty("user", `У ${courierGen(courierName0(CF))} здесь пусто`, "Выберите «Все» или другого курьера.");
-  box.innerHTML = (ADMIN() ? courierBar("oz") : "") + html;
+  if (SF !== "all" && SOURCES[SF] && !/o-card/.test(html) && OTAB !== "archive") html += empty("orders", `${SOURCES[SF].label}: здесь пусто`, "Выберите «Все» или другой магазин.");
+  box.innerHTML = (ADMIN() ? srcBar() + courierBar("oz") : "") + html;
   selPaint();
 }
 
@@ -1091,7 +1159,7 @@ function orderCard(p, i, n = 0, o) {
   const dateAction = canScheduleDate(p, d) ? `<button type="button" class="m-btn tint" data-quick-date="${e(p.posting_number)}">${ic("cal")}Назначить дату</button>` : "";
   const act = dateAction + primaryActions(p, i);
   return `<article class="o-card st-${st.cat}${o.late ? " late" : ""}" data-card="${i}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
-    <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${d && typeof docMark === "function" ? docMark(p.posting_number) : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
+    <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${srcBadgeOf(p)}${d && typeof docMark === "function" ? docMark(p.posting_number) : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
     <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
     <div class="o-meta"><span>${ic("box", "s")}${packingWeight(d?.packs) ? e(d.packs) : e(fmtLine(p)) + " · " + kgText(orderKg(p))}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
     ${st.cat === "courier" || st.cat === "done" ? flowLine(p) : ""}
@@ -1407,15 +1475,15 @@ function openSheet(i, keepScroll) {
     foreman ? `<a class="m-qa" href="tel:${e(foreman)}">${ic("user")}<span>Прорабу</span></a>` : "",
     d && !done && d.status !== "Отменён" ? `<button type="button" class="m-qa" data-remind="${e(p.posting_number)}">${ic("bell")}<span>Напомнить</span></button>` : "",
     (d && d.lat) || a.latitude ? `<button type="button" class="m-qa" data-mapgo="${e(p.posting_number)}">${ic("map")}<span>На карте</span></button>` : "",
-    `<a class="m-qa" href="https://seller.ozon.ru/app/postings/fbs?search=${encodeURIComponent(p.posting_number)}" target="_blank" rel="noopener">${ic("nav")}<span>В Ozon</span></a>`,
+    isYmPosting(p.posting_number) ? "" : `<a class="m-qa" href="https://seller.ozon.ru/app/postings/fbs?search=${encodeURIComponent(p.posting_number)}" target="_blank" rel="noopener">${ic("nav")}<span>В Ozon</span></a>`,
     `<button type="button" class="m-qa" data-copy="${i}">${ic("copy")}<span>Копировать</span></button>`,
   ].filter(Boolean).join("");
   const primary = !ADMIN() || !SCRIPT_URL || editing ? "" : !d && live ? `<button type="button" class="f1 m-go" data-sendsheet="${e(p.posting_number)}">${ic("send")}Отправить курьеру</button>`
     : d && d.status !== "Отменён" && p.status !== "cancelled" && needOzon && !courierDelivered(d) ? ozLockBtn("f1 m-go", p.posting_number)
-    : d && d.status !== "Отменён" && p.status !== "cancelled" && (needOzon || !done) ? `<button type="button" class="f1 m-go ok" data-delivered="${e(p.posting_number)}" data-ozon="${needOzon ? 1 : 0}">${ic("check")}${done ? "Отметить доставленным в Ozon" : "Доставлено"}</button>` : "";
+    : d && d.status !== "Отменён" && p.status !== "cancelled" && (needOzon || !done) ? `<button type="button" class="f1 m-go ok" data-delivered="${e(p.posting_number)}" data-ozon="${needOzon ? 1 : 0}">${ic("check")}${done ? (isYmPosting(p.posting_number) ? "Отметить доставленным в ЯМ" : "Отметить доставленным в Ozon") : "Доставлено"}</button>` : "";
   const scroll = keepScroll ? $("sheetPanel").scrollTop : 0;
   $("sheetPanel").innerHTML = `<div class="grab"></div>
-<div class="m-sh-head"><div><div class="m-eyebrow">${statusPill(p, orderDay(p, d))}${d && d.cb ? `<button type="button" class="m-cb" data-edit-cb="${e(p.posting_number)}" data-cur-cb="${e(d.cb)}">${e(d.cb)}${ic("edit", "s")}</button>` : ""}</div>
+<div class="m-sh-head"><div><div class="m-eyebrow">${statusPill(p, orderDay(p, d))}${srcBadgeOf(p)}${d && d.cb ? `<button type="button" class="m-cb" data-edit-cb="${e(p.posting_number)}" data-cur-cb="${e(d.cb)}">${e(d.cb)}${ic("edit", "s")}</button>` : ""}</div>
 <h2>${e(area)}</h2><div class="mut">${e(rest)}</div></div>
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
 ${d || st.cat === "done" ? `<div class="o-bigstep">${flowLine(p)}</div>` : ""}
@@ -1532,9 +1600,43 @@ function telHref(phone, ext) {
 }
 
 // «Доставлено» владельцем: Ozon (если там ещё не доставлен) + лист «Доставки» (если курьер ещё не отметил)
+const askYmCode = msg => String((typeof prompt === "function" && prompt((msg ? msg + "\n\n" : "") + "Код получения Яндекс Маркета (ЕАС) — спросите у покупателя")) || "").trim();
+// Яндекс Маркет: «Доставлено» = строка таблицы + DELIVERED в Маркете (скрипт сам шлёт verifyEac, если нужен код)
+async function markDeliveredYm(posting, order) {
+  const d = DELIV[posting];
+  if (!d) throw new Error("Сначала отправьте заказ курьеру");
+  const inSheet = d.status === "Доставлен";
+  if (!confirm(`Отметить ${d.cb || posting} доставленным ${inSheet ? "в Яндекс Маркете" : "в таблице и в Яндекс Маркете"}?`)) return false;
+  const need = !!(order && order.eac_required) || !!((deliveryDetails(d.comment).ozon || {}).eac_required);
+  let code = need ? askYmCode() : "";
+  if (need && !code) return false;
+  for (let i = 0; i < 4; i++) {
+    try {
+      if (inSheet) {
+        const r = await sheetApi({action: "ym_deliver", key: ADMIN(), posting, data: {eac_code: code, eac_required: need}});
+        if (r && r.ok) break;
+        if (r && r.eac_required) { code = askYmCode(r.error); if (!code) return false; continue; }
+        throw new Error((r && r.error) || "Яндекс Маркет не принял");
+      }
+      const row = await sheetApi({action: "update", key: ADMIN(), posting, data: {status: "Доставлен", ...(code ? {eac_code: code} : {})}});
+      DELIV[posting] = row;
+      if (row && row.ym_error) { toast("В таблице отмечено, но Маркет: " + row.ym_error, true); return true; }
+      break;
+    } catch (err) {
+      if (!err.eac_required) throw err;
+      code = askYmCode(err.message);
+      if (!code) return false;
+    }
+  }
+  if (order) order.status = "delivered";
+  toast("Доставлено ✓ Заказ закрыт в Яндекс Маркете");
+  return true;
+}
+
 async function markDelivered(posting, needOzon) {
   const order = ORDERS.find(x => x.posting_number === posting);
   assertRashadPath(order, DELIV[posting]);
+  if (srcOfPosting(posting, order) === "ym_remi") return markDeliveredYm(posting, order);
   let d = DELIV[posting];
   if (isReturnPosting(posting) || isReturnRow(d)) throw new Error("Возврат не отмечается в Ozon");
   if (needOzon && !courierDelivered(d)) throw new Error(OZ_LOCK_HINT);
@@ -1545,7 +1647,7 @@ async function markDelivered(posting, needOzon) {
     const fresh = (await sheetApi({action: "list", key: ADMIN()})).find(r => r.posting === posting);
     if (fresh) DELIV[posting] = d = fresh;
     if (!courierDelivered(fresh)) throw new Error(OZ_LOCK_HINT);
-    const r = await ozon("/v2/fbs/posting/delivered", {posting_number: [posting]});
+    const r = await ozonFor(order || posting, "/v2/fbs/posting/delivered", {posting_number: [posting]});
     const res = (r.result || []).find(x => x.posting_number === posting) || {};
     if (!res.result) throw new Error("Ozon не принял: " + (res.error || JSON.stringify(r).slice(0, 200)));
     pendingSet(Object.assign(pendingGet(), {[posting]: Date.now()}));
@@ -1967,6 +2069,8 @@ $("app").addEventListener("click", ev => {
     openEditCbModal(cbBtn.dataset.editCb, cbBtn.dataset.curCb);
     return;
   }
+  const sfb = ev.target.closest("[data-sf]");
+  if (sfb) { SF = sfb.dataset.sf; store.set("src_filter", SF); drawOrders(true); return; }
   const t = ev.target.closest("[data-otab]");
   if (t) { OTAB = t.dataset.otab; if (FIND || !$("searchBox").hidden) { FIND = ""; $("find").value = ""; $("searchBox").hidden = true; $("searchBtn").setAttribute("aria-expanded", "false"); } drawOrders(true); scrollTo({top: 0}); return; }
   const focus = ev.target.closest("[data-focus]");
@@ -2069,7 +2173,7 @@ $("app").addEventListener("click", async ev => {
   if (cl) {  // заказа ещё нет у курьера: номер берём из Ozon в момент звонка
     cl.disabled = true;
     try {
-      const posting = (await ozon("/v3/posting/fbs/get", {posting_number: cl.dataset.call})).result;
+      const posting = (await ozonFor(cl.dataset.call, "/v3/posting/fbs/get", {posting_number: cl.dataset.call})).result;
       const tel = telHref((posting.customer || {}).phone || (posting.addressee || {}).phone, (posting.addressee || {}).pin);
       if (!tel) throw new Error("Ozon не отдал телефон клиента по этому заказу");
       location.href = tel;

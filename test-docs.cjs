@@ -206,7 +206,7 @@ t("upload_doc владельцем: Диск, лист _docs, list без fileId
   same(r.doc, out.doc);
   assert.ok(!JSON.stringify(rows).includes(f.id), "fileId утёк в list");
   assert.ok(!rows.find(x => x.posting === "22222222-0002-1").doc);
-  assert.strictEqual(E.deliv.data[0].length <= KEYS.length + 2, true, "столбцы «Доставок» не менялись");
+  assert.strictEqual(E.deliv.data[0].length <= KEYS.length + 3, true, "столбцы «Доставок» не менялись (служебные: ID курьера, Версия, Источник)");
 });
 t("замена: старый файл в корзину, одна строка _docs", () => {
   const E = seeded();
@@ -361,11 +361,11 @@ t("менеджер и дилеры: блок «Документ 1С» и заг
   const oz = ctx.docBlockHtml("1-1-1", "ЦБ-2", "ozon");
   assert.ok(!/data-doc-pick/.test(oz), "дилеры не прикрепляют к Ozon-заказам");
 });
-t("кеш: sw.js v63, новые ?v=", () => {
-  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v63-/);
+t("кеш: sw.js v64, новые ?v=", () => {
+  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v64-/);
   const idx = fs.readFileSync("index.html", "utf8"), cr = fs.readFileSync("courier.html", "utf8");
-  for (const s of ["config.js?v=53", "fbs.js?v=41", "style.css?v=55", "manager.css?v=16", "dealers.js?v=12"]) assert.ok(idx.includes(s), s);
-  for (const s of ["config.js?v=53", "fbs.js?v=41", "style.css?v=55"]) assert.ok(cr.includes(s), s);
+  for (const s of ["config.js?v=54", "fbs.js?v=41", "style.css?v=56", "manager.css?v=17", "dealers.js?v=12"]) assert.ok(idx.includes(s), s);
+  for (const s of ["config.js?v=54", "fbs.js?v=41", "style.css?v=56"]) assert.ok(cr.includes(s), s);
 });
 
 /* ---------- синтаксис ---------- */
