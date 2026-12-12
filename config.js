@@ -1093,3 +1093,9 @@ async function docOpenFor(key, posting, btn) {
     if (btn) { btn.disabled = false; btn.classList.remove("busy"); btn.innerHTML = label; }
   }
 }
+
+// Вес упаковочного листа хранится вместе с позициями в существующем поле «Груз».
+function packingWeight(packs) {
+  const match = /\| Вес 1С: (\d+(?:[.,]\d+)?) кг$/.exec(String(packs || ""));
+  return match ? Number(match[1].replace(",", ".")) : 0;
+}

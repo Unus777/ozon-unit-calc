@@ -331,7 +331,7 @@ function docBlockHtml(posting, cb, how) {
       '<div class="m-doc-acts"><button type="button" class="m-btn tint sm" data-doc-open="' + pe + '">Открыть</button>' +
       (can ? '<button type="button" class="m-btn ghost sm" data-doc-pick="' + pe + '">Заменить PDF</button><button type="button" class="m-btn ghost danger sm" data-doc-del="' + pe + '">Удалить</button>' : "") + "</div>"
     : can ? '<button type="button" class="m-btn tint m-doc-add" data-doc-pick="' + pe + '">' + ic("note", "s") + "Прикрепить PDF / фото</button>" +
-      '<small class="m-doc-hint">PDF или фото накладной до 8 МБ — курьер откроет её в своём приложении</small>'
+      '<small class="m-doc-hint">PDF 1С заполнит номер, упаковки и вес. Для фото введите данные вручную. До 8 МБ.</small>'
     : '<small class="m-doc-hint">Файл не прикреплён</small>';
   return '<section class="o-box m-doc" data-docbox="' + pe + '" data-cb="' + e(cb || "") + '" data-how="' + e(how || "") + '">' +
     '<div class="o-box-h"><h3>📄 Документ 1С</h3></div><div class="m-doc-num">' + num + edit + "</div>" + file +
@@ -353,21 +353,103 @@ function docBusy(posting, on, text) {
   if (on) { if (!st) { st = document.createElement("div"); st.className = "m-doc-st"; box.appendChild(st); } st.innerHTML = '<i></i>' + e(text || "Загружаю…"); }
   else if (st) st.remove();
 }
-// Загрузка файла к заказу; true — получилось
-async function docUpload(posting, file, quiet) {
-  let prep;
-  try { prep = await docPrepare(file); } catch (err) { toast(err.message, true); return false; }
-  docBusy(posting, true, "Загружаю " + (prep.mime === "application/pdf" ? "PDF" : "фото") + "…");
+async function inspectPacking(file) {
   try {
-    const out = await sheetApi({action: "upload_doc", key: docKey(posting), posting, name: prep.name, mime: prep.mime, data: prep.data});
+    const {readPacking} = await import("./packing.mjs");
+    return await readPacking(file);
+  } catch {
+    return null;
+  }
+}
+
+function packingSummary(result) {
+  if (!result) return "Автозаполнение недоступно. Проверьте номер, упаковки и вес вручную.";
+  if (!result.packs) return result.cb + " · состав и вес нужно проверить вручную";
+  return result.cb + " · " + result.count + " уп. · " + result.kg.toLocaleString("ru-RU") + " кг"
+    + (result.items.some(item => item.extra) ? " · уточните количество клея" : "");
+}
+
+function confirmPacking(row, result) {
+  const old = String(row.cb || "").trim().toUpperCase();
+  const mismatch = old && old !== row.posting && old !== result.cb;
+  const previousCount = Array.from(String(row.packs || "").matchAll(/(\d+)\s*уп/gi))
+    .reduce((sum, m) => sum + Number(m[1]), 0);
+  const conflict = result.packs && row.packs && result.packs !== row.packs &&
+    (previousCount !== result.count || packingWeight(row.packs) || /[A-Z]{2,6}\d{5}/i.test(row.packs));
+  if (!mismatch && !conflict) return true;
+  return confirm("В заказе: " + [old, row.packs].filter(Boolean).join(" · ") +
+    "\nВ документе: " + [result.cb, result.packs].filter(Boolean).join(" · ") +
+    "\nПрикрепить файл и заменить распознанные поля?");
+}
+
+async function docUpload(posting, file, quiet) {
+  docBusy(posting, true, "Читаю накладную…");
+  let uploaded = false;
+  try {
+    const prep = await docPrepare(file);
+    const result = quiet ? null : await inspectPacking(file);
+    const row = rowOf(posting);
+    if (result && row && !confirmPacking(row, result)) return false;
+    docBusy(posting, true, "Загружаю накладную…");
+    const key = docKey(posting);
+    const out = await sheetApi({action: "upload_doc", key, posting, name: prep.name, mime: prep.mime, data: prep.data});
+    uploaded = true;
     DOCS[posting] = out && out.doc ? out.doc : {name: prep.name, mime: prep.mime, at: ""};
-    if (!quiet) toast("Накладная прикреплена ✓");
+    if (quiet) return true;
+    if (result && row) {
+      const data = {cb: result.cb};
+      if (result.packs) data.packs = result.packs;
+      const updated = await sheetApi({action: "update", key, posting, data});
+      if (docIsDl(posting)) dlPut(updated);
+      else DELIV[posting] = updated;
+      if ([...document.querySelectorAll("[data-docbox]")].some(box => box.dataset.docbox === posting)) {
+        if (docIsDl(posting)) openDealer(posting);
+        else reopen(posting);
+      }
+    }
+    toast("Прикреплено. " + packingSummary(result), !result?.packs);
     return true;
   } catch (err) {
-    toast("Накладная не загрузилась: " + docErrText(err), true);
+    toast((uploaded ? "Файл прикреплён. Проверьте поля заказа: " : "Ошибка загрузки: ") + docErrText(err), true);
     return false;
   } finally { docBusy(posting, false); docRedraw(posting); }
 }
+
+document.addEventListener("change", async ev => {
+  const input = ev.target.closest?.("form[data-dcreate] input[name=docfile]");
+  if (!input) return;
+  const form = input.form, file = input.files[0];
+  const hint = input.parentElement.querySelector("small");
+  const button = form.querySelector(".m-go");
+  for (const name of ["cb", "packs"]) {
+    const field = form.elements[name];
+    if (field.dataset.parsed === field.value) field.value = field.dataset.previous || "";
+    delete field.dataset.parsed;
+  }
+  if (!file) {
+    hint.textContent = "PDF или фото до 8 МБ";
+    button.disabled = false;
+    return;
+  }
+  button.disabled = true;
+  hint.textContent = "Читаю накладную…";
+  const result = await inspectPacking(file);
+  if (!form.isConnected || input.files[0] !== file) return;
+  button.disabled = false;
+  hint.textContent = packingSummary(result);
+  if (!result) return;
+  const {cb, packs} = form.elements;
+  if (!confirmPacking({cb: cb.value, packs: packs.value}, result)) {
+    input.value = "";
+    hint.textContent = "Выбор файла отменён";
+    return;
+  }
+  for (const field of [cb, packs]) {
+    if (!result[field.name]) continue;
+    field.dataset.previous = field.value;
+    field.value = field.dataset.parsed = result[field.name];
+  }
+});
 async function docDelete(posting) {
   if (!confirm("Удалить прикреплённую накладную? Курьер перестанет её видеть.")) return;
   docBusy(posting, true, "Удаляю…");
@@ -450,7 +532,7 @@ function openNewDealerSheet() {
     <label class="d-f"><span>Номер ЦБ / заказа</span><input name="cb" placeholder="ЦБ-1056" autocomplete="off"></label>
     <label class="d-f"><span>Упаковок</span><input name="packs" placeholder="14 уп" autocomplete="off"></label>
   </div>
-  <label class="d-f m-doc-f"><span>📄 Накладная ЦБ / УУЦБ — PDF или фото (необязательно)</span><input type="file" name="docfile" accept="application/pdf,image/*"><small class="m-doc-hint">До 8 МБ. Курьер откроет её в своём заказе</small></label>
+  <label class="d-f m-doc-f"><span>📄 Накладная ЦБ / УУЦБ — PDF или фото (необязательно)</span><input type="file" name="docfile" accept="application/pdf,image/*"><small class="m-doc-hint">PDF 1С заполнит номер, упаковки и вес. Для фото введите данные вручную. До 8 МБ.</small></label>
   <label class="d-f"><span>Адрес доставки</span><textarea name="address" rows="2" placeholder="г. Химки, ул. Молодёжная, 18" required></textarea></label>
   <div class="d-row2">
     <label class="d-f"><span>Телефон клиента</span><input name="phone" type="tel" inputmode="tel" placeholder="+7 900 000-00-00" autocomplete="off"></label>
@@ -486,6 +568,7 @@ function refreshDealerCreateRec(f) {
   f.querySelector("[data-dcpick]").innerHTML = courierPicker(sel !== undefined ? sel : "auto", date, {auto: true, none: true, rec});
 }
 async function dlCreateSubmit(f) {
+  if (f.querySelector(".m-go").disabled) return;
   const address = (f.elements.address.value || "").trim();
   if (!address) { toast("Укажите адрес доставки", true); f.elements.address.focus(); return; }
   const pick = f.querySelector("input[name=courier_id]:checked");
