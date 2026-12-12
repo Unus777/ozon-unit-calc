@@ -921,8 +921,9 @@ button.crow-hit{gap:8px}
 /* ---------- накладная ЦБ / УУЦБ: кнопка у курьера и просмотр (фото во весь экран, PDF — окно с кнопками) ---------- */
 .cb-input-wrap>input:first-child{padding-left:16px}
 .pt .pa.has-doc>.btn-done{grid-column:1/-1}
-.pt .pa>.rd-pair{grid-column:1/-1;order:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px}
-.rd-pair>*{min-width:0;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;font-size:14px}
+.pt .pa>.rd-pair{grid-column:1/-1;order:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:8px}
+.rd-pair>*{min-width:0;margin:0;white-space:normal;line-height:1.15;text-align:center;padding:6px 8px;font-size:14px}
+@media(max-width:340px){.pt .pa>.rd-pair{grid-template-columns:minmax(0,1fr)}}
 .btn-doc,.mc-doc,.doc-done{color:var(--acc)!important;background:var(--acc-bg)!important;box-shadow:none!important;font-weight:650}
 .mc-doc{width:100%;margin-top:8px}
 .doc-done{width:calc(100% - 32px);margin:0 16px 16px}

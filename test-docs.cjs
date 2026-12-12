@@ -361,11 +361,11 @@ t("менеджер и дилеры: блок «Документ 1С» и заг
   const oz = ctx.docBlockHtml("1-1-1", "ЦБ-2", "ozon");
   assert.ok(!/data-doc-pick/.test(oz), "дилеры не прикрепляют к Ozon-заказам");
 });
-t("кеш: sw.js v58, новые ?v=", () => {
-  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v58-/);
+t("кеш: sw.js v59, новые ?v=", () => {
+  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v59-/);
   const idx = fs.readFileSync("index.html", "utf8"), cr = fs.readFileSync("courier.html", "utf8");
-  for (const s of ["config.js?v=51", "fbs.js?v=41", "style.css?v=53", "manager.css?v=13", "dealers.js?v=9"]) assert.ok(idx.includes(s), s);
-  for (const s of ["config.js?v=51", "fbs.js?v=41", "style.css?v=53"]) assert.ok(cr.includes(s), s);
+  for (const s of ["config.js?v=51", "fbs.js?v=41", "style.css?v=54", "manager.css?v=14", "dealers.js?v=10"]) assert.ok(idx.includes(s), s);
+  for (const s of ["config.js?v=51", "fbs.js?v=41", "style.css?v=54"]) assert.ok(cr.includes(s), s);
 });
 
 /* ---------- синтаксис ---------- */

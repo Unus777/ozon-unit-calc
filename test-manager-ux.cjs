@@ -182,12 +182,12 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
   });
 
   // ---------- кеш ----------
-  await t("кеш: sw.js v58 и ?v= у изменённых файлов", () => {
-    assert.match(read("sw.js"), /SW_VERSION = "v58-/);
+  await t("кеш: sw.js v59 и ?v= у изменённых файлов", () => {
+    assert.match(read("sw.js"), /SW_VERSION = "v59-/);
     assert.match(read("sw.js"), /config\.js\?v=51/);
     const idx = read("index.html"), cr = read("courier.html");
-    for (const s of ["config.js?v=51", "style.css?v=53", "manager.css?v=13", "dealers.js?v=9", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
-    for (const s of ["config.js?v=51", "style.css?v=53"]) assert.ok(cr.includes(s), s);
+    for (const s of ["config.js?v=51", "style.css?v=54", "manager.css?v=14", "dealers.js?v=10", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=51", "style.css?v=54"]) assert.ok(cr.includes(s), s);
   });
   console.log("test-manager-ux: ok (" + n + " проверок)");
 })().catch(e => { console.error(e); process.exit(1); });

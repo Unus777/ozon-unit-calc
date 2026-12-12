@@ -319,7 +319,7 @@ function docSync(rows) {
   }
 }
 const docOf = p => DOCS[p] || null;
-const docMark = p => docOf(p) ? '<span class="o-docmark" title="Накладная прикреплена" aria-label="Накладная прикреплена">📄</span>' : "";
+const docMark = p => docOf(p) ? '<button type="button" class="o-docmark" data-doc-open="' + e(p) + '" title="Открыть накладную" aria-label="Открыть накладную">📄 Накладная</button>' : "";
 // how: "ozon" — номер правится окном «Номер ЦБ» (там же FBS); "dl" — номер из таблицы дилеров
 function docBlockHtml(posting, cb, how) {
   const d = docOf(posting), can = docCanEdit(posting), pe = e(posting);
