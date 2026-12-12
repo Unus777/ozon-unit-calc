@@ -1211,3 +1211,19 @@ body[data-view="map"] #omapBox.m-mappane{display:flex!important;flex-direction:c
 .m-mapbar .m-rchip{flex:1 1 100%}
 @media(min-width:720px){.m-mapbar .m-rchip{flex:1 1 300px}}
 .m-mapbar .m-rchip b,.m-mapbar .m-rchip small{overflow-wrap:anywhere}
+
+/* v62: выбор курьера в шторке заказа не шире шторки — имя, «сейчас» и плашка причины («выбран в таблице дилеров») переносятся */
+.d-form,.d-f,.d-row2,.o-form,.m-fl,.c-pick,.c-opt{min-width:0;max-width:100%}
+.c-pick{grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr))}
+@media(max-width:560px){.c-pick{grid-template-columns:minmax(0,1fr)}}
+.c-opt-in{min-width:0;max-width:100%}
+.c-opt-t{min-width:0;max-width:100%}
+.c-opt-t b{flex-wrap:wrap;min-width:0;max-width:100%;row-gap:3px;overflow-wrap:anywhere}
+.c-now,.c-rec{white-space:normal;overflow-wrap:anywhere;max-width:100%;line-height:1.35}
+.c-opt-t small{white-space:normal;overflow-wrap:anywhere}
+.d-row2{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.d-row2>*,.o-f2>*{min-width:0}
+.o-f2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.d-f input,.d-f select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.sd-row,.sd-sec{max-width:100%}
+.m-doc,.doc-block{min-width:0;max-width:100%}

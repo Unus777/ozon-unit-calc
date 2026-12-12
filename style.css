@@ -958,3 +958,12 @@ button.crow-hit{gap:8px}
 /* карточка заказа на карте: «Согласовал / Изменить» всегда на виду рядом с главным шагом */
 .mc-a2 button{min-width:0;height:auto;min-height:48px;padding:6px 8px;white-space:normal;line-height:1.15;overflow:hidden}
 .mc-a2 .btn-done{width:100%}
+
+/* v62: на телефоне страница и шторки прокручиваются только вверх-вниз, без горизонтального «елозенья» */
+html,body{max-width:100%;overflow-x:clip}
+.sheet-panel,.ms-body,.modal-card{max-width:100%;overscroll-behavior-x:none}
+.sheet-panel{overflow-x:clip;overflow-y:auto}
+.sheet-panel input,.sheet-panel select,.sheet-panel textarea{min-width:0;max-width:100%;box-sizing:border-box}
+.sheet-panel input:not([type=checkbox]):not([type=radio]):not([type=file]),.sheet-panel select{width:100%}
+.sheet-panel input[type=date],.sheet-panel input[type=time],.sheet-panel input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-width:0;width:100%}
+@media(max-width:720px){.sheet-panel{touch-action:pan-y pinch-zoom}}
