@@ -132,8 +132,15 @@ function DL_parseTime(text) {
   return "";
 }
 
+// Подробный состав из 1С имеет приоритет над кратким количеством из столбца H.
+// Поддерживаем и старые листы, где перед весом нет отдельного итога.
+function DL_hasPackingList(value) {
+  return /\d+\s*уп.*\|\s*Вес 1С:\s*\d+(?:[.,]\d+)?\s*кг$/i.test(String(value || "").trim());
+}
+
 function DL_parsePacks(h, text) {
   var hs = String(h == null ? "" : h).trim();
+  if (DL_hasPackingList(hs)) return hs;
   if (/^\d+([.,]\d+)?$/.test(hs) && Number(hs.replace(",", ".")) > 0) return hs.replace(",", ".") + " уп";
   var m = /(\d+)\s*(уп\b|упак[а-яё]*|короб[а-яё]*|шт\b)/i.exec(hs + " " + String(text || ""));
   return m ? m[1] + " уп" : "";
@@ -629,7 +636,8 @@ function DL_sync_(opt) {
     if (meta.h !== b.meta.h) {  // дилер правил строку
       var keep = {cash_done: meta.cash_done || "", sent: meta.sent || "", e: meta.e, jd: meta.jd};
       if (cur.address !== b.address) { next.address = b.address; next.lat = ""; next.lon = ""; }
-      next.cb = b.cb; next.phone = b.phone || cur.phone; next.packs = b.packs || cur.packs;
+      next.cb = b.cb; next.phone = b.phone || cur.phone;
+      if (!DL_hasPackingList(cur.packs)) next.packs = b.packs || cur.packs;
       var mergedMeta = Object.assign({}, b.meta, {cash_done: keep.cash_done, sent: keep.sent, jd: keep.jd != null ? keep.jd : b.meta.jd});
       next.comment = DL_comment(b, mergedMeta);
       meta = mergedMeta; changed = true;
@@ -683,6 +691,7 @@ function DL_sync_(opt) {
           // берём свежие значения всего, что синхронизация сама не меняла
           if (next.status === cur.status) { next.status = fresh.row.status; next.delivered_at = fresh.row.delivered_at; }
           if (next.date === cur.date) next.date = fresh.row.date;
+          if (fresh.row.packs !== cur.packs) next.packs = fresh.row.packs;
           if (next.address === cur.address) { next.lat = fresh.row.lat; next.lon = fresh.row.lon; }
           next.courier = fresh.row.courier;
           next.courier_id = fresh.row.courier_id;

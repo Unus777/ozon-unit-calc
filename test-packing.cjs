@@ -12,6 +12,7 @@ const assert = require("node:assert/strict");
   assert.equal(data.cb, "УУЦБ-0017");
   assert.equal(data.kg, 158.4);
   assert.equal(data.count, 5);
+  assert.match(data.packs, /Всего упаковок: 5 \| Вес 1С: 158,4 кг$/);
   assert.match(data.packs, /2 уп · VHP600001.*3 уп · VHFZ612001/);
   assert.equal(parsePacking(["ЦБ-1", ...cells]), null);
   assert.deepEqual(parsePacking(["Накладная № ЦБ-102"]), {cb: "ЦБ-102"});
@@ -41,6 +42,13 @@ async function testUpload() {
     assert.equal(row.cb, result.cb);
     assert.equal(row.packs, result.packs);
   }
+  const full = "2 уп · VHP600001; 3 уп · VHFZ612001 | Всего упаковок: 5 | Вес 1С: 158,4 кг";
+  ctx.rowOf = () => ({packs: "2 уп"});
+  assert.equal(await ctx.docUpload("DL-8", {}, true, full), true);
+  assert.equal(ctx.saved.packs, full);
+  ctx.rowOf = () => ctx.saved;
+  assert.equal(await ctx.docUpload("DL-8", {}, true, full), true);
+  assert.deepEqual(calls.splice(4), ["upload_doc", "update", "upload_doc"]);
   ctx.confirm = () => false;
   assert.equal(await ctx.docUpload("1-2-3", {}), false);
   ctx.inspectPacking = async () => null;

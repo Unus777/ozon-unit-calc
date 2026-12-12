@@ -364,7 +364,7 @@ t("менеджер и дилеры: блок «Документ 1С» и заг
 t("кеш: sw.js v63, новые ?v=", () => {
   assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v63-/);
   const idx = fs.readFileSync("index.html", "utf8"), cr = fs.readFileSync("courier.html", "utf8");
-  for (const s of ["config.js?v=53", "fbs.js?v=41", "style.css?v=55", "manager.css?v=16", "dealers.js?v=11"]) assert.ok(idx.includes(s), s);
+  for (const s of ["config.js?v=53", "fbs.js?v=41", "style.css?v=55", "manager.css?v=16", "dealers.js?v=12"]) assert.ok(idx.includes(s), s);
   for (const s of ["config.js?v=53", "fbs.js?v=41", "style.css?v=55"]) assert.ok(cr.includes(s), s);
 });
 

@@ -225,4 +225,32 @@ t("синк во время отметки курьера: «Доставлен�
   assert.strictEqual(E.rowOf("DL-0001").status, "Доставлен");
   assert.ok(/позвонить за час/.test(E.rowOf("DL-0001").comment));
 });
+t("полный груз 1С сохраняется при создании и изменении строки дилера", () => {
+  const E = env();
+  const packs = "2 уп · VHP600001; 3 уп · VHFZ612001 | Всего упаковок: 5 | Вес 1С: 158,4 кг";
+  const created = E.api({key: DEALER, action: "dealer_create", data: {
+    cb: "УУЦБ-17", packs, address: "Химки, ул. А, 1", courier_id: "c2"
+  }});
+  assert.strictEqual(created.row.packs, packs);
+  assert.strictEqual(vm.runInContext("MC_packsOf", E.ctx)(created.row.packs), 5);
+  assert.strictEqual(E.dealerTab.data[1][7], packs);
+  E.dealerTab.data[1][6] = "Звонить за час";
+  vm.runInContext("DL_sync_", E.ctx)({notify: false});
+  assert.strictEqual(E.rowOf(created.row.posting).packs, packs);
+});
+
+t("прикрепление к существующему заказу переживает изменение хеша и повторный синк", () => {
+  const E = env();
+  const sync = vm.runInContext("DL_sync_", E.ctx);
+  const posting = "DL-0001";
+  row(E, ["10.12.2026", "ЦБ-17", "Химки, ул. А, 1", "2500", "", "", "", "5", posting, ""]);
+  sync({notify: false});
+  const packs = "2 уп · VHP600001; 3 уп · VHFZ612001 | Вес 1С: 158,4 кг";
+  E.api({key: DEALER, action: "update", posting, data: {packs}});
+  E.dealerTab.data[1][6] = "Позвонить за час";
+  sync({notify: false});
+  sync({notify: false});
+  assert.match(E.rowOf(posting).comment, /Позвонить за час/);
+  assert.strictEqual(E.rowOf(posting).packs, packs);
+});
 console.log("test-dispatch-flow: " + n + " проверок пройдено");

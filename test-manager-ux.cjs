@@ -188,7 +188,7 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
     assert.match(read("sw.js"), /SW_VERSION = "v63-/);
     assert.match(read("sw.js"), /config\.js\?v=53/);
     const idx = read("index.html"), cr = read("courier.html");
-    for (const s of ["config.js?v=53", "style.css?v=55", "manager.css?v=16", "dealers.js?v=11", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=53", "style.css?v=55", "manager.css?v=16", "dealers.js?v=12", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
     for (const s of ["config.js?v=53", "style.css?v=55"]) assert.ok(cr.includes(s), s);
   });
   await t("метки курьеров на карте: «Имя · N мин назад», без времени и «в пути»", () => {
