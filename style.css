@@ -667,8 +667,8 @@ button:focus-visible,a:focus-visible,.crow:focus-visible,[tabindex]:focus-visibl
   #orders > .sk-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .desk-split { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-items: start; }
   body:has(#driverHero):not(.maptab) #app { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 8px 24px; align-items: start; }
-  body:has(#driverHero):not(.maptab) #driverHero { position: sticky; top: calc(var(--bar-h) + 12px); }
-  body:has(#driverHero):not(.maptab) #list { grid-column: 2; grid-row: 1 / span 8; min-width: 0; }
+  body:has(#driverHero):not(.maptab) #driverHero { position: sticky; top: calc(var(--bar-h) + 8px); }
+  body:has(#driverHero):not(.maptab) #driverOrders { grid-column: 2; grid-row: 1 / span 8; min-width: 0; }
   body:has(#driverHero):not(.maptab) #notif, body:has(#driverHero):not(.maptab) #owed { grid-column: 1; }
   body:has(#driverHero):not(.maptab) #owed:empty { display: none; }
   body.maptab .bar, body.maptab main { max-width: none; }
@@ -1037,16 +1037,6 @@ html,body{max-width:100%;overflow-x:clip}
 .trip-actions .btn-agree{white-space:normal;height:auto;min-height:44px}
 .pt button.trip-more{width:100%;height:auto;min-height:46px;background:transparent;box-shadow:none;color:var(--ink2);font-size:14px}
 @media(max-width:540px){
-  div.crow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:start}
-  .crow>.n{margin-top:7px}
-  .crow .crow-hit{width:100%;align-items:flex-start}
-  .crow .crow-pay{font-size:14px}
-  .crow .crow-act{grid-column:2;justify-content:flex-end}
-  .crow button.crow-btn{min-height:44px;width:44px;padding:0;border-radius:14px;box-shadow:none;background:var(--soft);color:var(--fg)}
-  .crow .crow-hit{white-space:normal}
-  .crow .crow-main b{overflow-wrap:anywhere}
-  .crow .crow-main .cash-chip{white-space:nowrap}
-  .crow .crow-main .mut{white-space:normal;overflow-wrap:anywhere}
   .trip-head{flex-wrap:wrap}
   .trip-head b{flex:1 1 112px;font-size:15px}
   .trip-head{gap:6px}
@@ -1054,3 +1044,69 @@ html,body{max-width:100%;overflow-x:clip}
   .trip-links{gap:6px}
 }
 .trip-state.cancelled{color:var(--red);background:var(--red-bg)}
+
+/* Курьер. Одинаковая граница карточек, заголовков и поиска. */
+#driverOrders{min-width:0}
+#tripFilters{margin-bottom:12px}
+.tf-bar,.tf-bar label,.tf-info,.tf-info button,#tripToggle{display:flex;align-items:center;gap:8px}
+.tf-bar label{position:relative;min-width:0;flex:1}
+.tf-bar label>.ic{position:absolute;left:13px;color:var(--mut);width:18px;pointer-events:none}
+.tf-bar #tripFind,#tripToggle{height:46px;min-height:46px;border-radius:14px;background:var(--card);box-shadow:var(--sh1),inset 0 0 0 1px var(--line)}
+.tf-bar #tripFind{padding:0 8px 0 38px}
+.tf-bar #tripFind:focus{box-shadow:inset 0 0 0 1.5px var(--acc),0 0 0 3px var(--acc-bg)}
+#tripToggle{padding:0 12px;font-size:14px;gap:6px}
+#tripToggle[aria-expanded=true],#tripToggle:has(#tripQty:not([hidden])){color:var(--acc);background:var(--acc-bg);box-shadow:inset 0 0 0 1px var(--acc)}
+#tripQty,#list>.sec em{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:8px;
+  background:var(--acc-bg);color:var(--acc);font-size:12px;font-weight:700;font-style:normal}
+#tripQty{background:var(--acc);color:var(--acc-fg)}
+#tripOptions{display:grid;gap:12px;margin-top:10px;padding:14px;background:var(--card);box-shadow:var(--sh1);border-radius:16px}
+#tripOptions [role=group]{display:flex;flex-wrap:wrap;gap:6px}
+#tripOptions b{width:100%;color:var(--ink2);font-weight:600;font-size:13px}
+#tripOptions button{font-size:13px;min-height:38px;padding:0 11px;gap:6px;box-shadow:none;border-radius:12px;color:var(--fg);background:var(--soft)}
+#tripOptions button span{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+#tripOptions button[aria-pressed=true]{color:var(--acc-fg);background:var(--acc)}
+#tripOptions button[aria-pressed=true] span{color:inherit}
+.tf-info{justify-content:space-between;color:var(--ink2);font-size:13px;padding-top:4px}
+.tf-info button.text{color:var(--acc);font-weight:650;padding:0 2px 0 8px}
+#list>.sec{margin:20px 0 12px;font-size:14px}
+#list>.sec:first-child{margin-top:0}
+#list>.sec b{display:inline-flex;gap:8px;align-items:center;font-size:15px}
+#list>.crow,#list>.order{margin:0 0 12px;scroll-margin-block:calc(var(--bar-h) + 12px) 88px}
+#list>.crow{border-radius:20px;padding:14px 16px;gap:12px}
+#list .crow-hit{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:6px 8px;padding:0;white-space:normal;overflow-wrap:anywhere}
+#list .crow-hit .n,#list .ret-row .n{width:26px;height:26px;border-radius:10px;margin:0}
+#list .n.cancelled{background:var(--red-bg);color:var(--red)}
+.crow-when,.crow-pay{font-size:14px;font-weight:650;line-height:1.3;font-variant-numeric:tabular-nums}
+.crow-addr,.crow-info,.crow-cargo{grid-column:1/-1;min-width:0}
+.crow-addr{font-size:17px;line-height:1.3;font-weight:680}
+.crow-info,.crow-cargo{color:var(--ink2);font-size:13px;line-height:1.4}
+.crow-info{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px}
+.crow-info .src,.crow-info .cash-chip{margin:0}
+#list .crow-btn{display:grid;place-items:center;min-height:44px;height:44px;width:44px;padding:0;border-radius:12px;
+  box-shadow:none;color:var(--acc);background:var(--soft)}
+#list .crow-btn .ic{width:19px;height:19px}
+#list .crow-act{display:flex;gap:8px;justify-content:flex-end}
+#list .ret-row{white-space:normal}
+#list .ret-row .mut{white-space:normal;overflow-wrap:anywhere}
+#list .pt .facts>div{min-width:0;overflow-wrap:anywhere}
+#list .pt .facts b{white-space:normal}
+#list .pt .trip-links>*{min-width:0;overflow-wrap:anywhere}
+@media(min-width:581px){
+  #list .crow-act{flex:0 0 148px}
+}
+@media(max-width:580px){
+  #list>div.crow{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+  #list .crow-act{padding-top:9px;border-top:1px solid var(--line2)}
+  #list .crow-act .crow-btn{flex:1}
+}
+@media(max-width:360px){
+  .tf-bar #tripFind{font-size:16px;padding-left:32px}
+  .tf-bar label>.ic{left:9px}
+  #tripToggle{padding:0 9px}
+  #tripToggle>.ic{display:none}
+  #list .pt .facts>div{padding-inline:5px}
+  #list .pt .facts>div:first-child{padding-left:0}
+  #list .pt .facts b{font-size:14px}
+  #list .pt .trip-links :is(.btn,button){font-size:12px}
+}

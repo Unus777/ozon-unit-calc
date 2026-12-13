@@ -21,7 +21,7 @@ part("dealers.js", "let DL_TABLE", "const isOldScript");
 part("dealers.js", "const DL_FILTERS", "function dlFlags(");
 part("dealers.js", "function drawDealers(", "function openDealer(");
 part("couriers.js", "let CF =", "function courierGen(");
-part("couriers.js", "function orderMatcher(", "function rowOf(");
+part("couriers.js", "function validCourierFilter(", "function rowOf(");
 run(`
   const store = {get: () => null}, ADMIN = () => true, SRC_OF = {}, DELIV = {};
   const document = {body:{dataset:{}}, querySelectorAll:()=>[]}, els = {};

@@ -87,27 +87,6 @@ document.addEventListener("click", ev => {
 });
 
 // ---------- фильтр «чьи заказы» и режим выбора ----------
-// Один формат поиска для магазинов и дилеров. Номера сравниваем внутри поля,
-// чтобы конец ЦБ и начало отправления не образовали ложное совпадение.
-function orderMatcher(query) {
-  const clean = s => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, " ").trim();
-  const terms = clean(query).split(" ").filter(Boolean);
-  const compact = terms.join("");
-  const number = /^(?:уу)?цб\d+$|^\d+$/.test(compact);
-  const phoneKey = s => s.replace(/\D/g, "").replace(/^[78](?=\d{10}$)/, "");
-  return (r = {}, p = {}) => {
-    if (!terms.length) return !query.trim();
-    const a = p.customer?.address || {};
-    const ids = [r.cb, r.posting, p.posting_number, p.order_number].map(s => clean(s).replace(/ /g, ""));
-    const phones = [r.phone, p.customer?.phone].map(s => phoneKey(String(s || "")));
-    if (number && (ids.some(id => id.includes(compact)) || (/^\d+$/.test(compact) && phones.some(ph => ph.includes(phoneKey(compact)))))) return true;
-    const fields = [r.address, a.address_tail, a.city, p.customer?.name, r.courier,
-      deliveryDetails(r.comment).note, r.packs, ...(p.products || []).flatMap(x => [x.offer_id, x.name])];
-    if (number) return fields.some(field => clean(field).replace(/ /g, "").includes(compact));
-    const text = clean(fields.join(" "));
-    return terms.every(t => text.includes(t) || ids.some(id => id.includes(t)) || phones.some(ph => ph.includes(t)));
-  };
-}
 function validCourierFilter(id) {
   return manyCouriers() && id !== "all" && cById(id) ? id : "all";
 }
