@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=56">
-<link rel="stylesheet" href="manager.css?v=17">
+<link rel="stylesheet" href="style.css?v=57">
+<link rel="stylesheet" href="manager.css?v=18">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -225,12 +225,12 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=39"></script>
-<script src="config.js?v=54"></script>
+<script src="config.js?v=55"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=12"></script>
+<script src="dealers.js?v=13"></script>
 <script src="couriers.js?v=7"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
@@ -1001,7 +1001,7 @@ function drawOrders(anim) {
   const empty = (icon, t, s) => `<div class="m-empty"><div class="m-empty-ic">${ic(icon)}</div><b>${t}</b><p>${s}</p></div>`;
   let html = "";
   if (OTAB === "today") {
-    const work = b.today.work.slice().sort(([a], [c]) => flowOf(c).cur - flowOf(a).cur);
+    const work = b.today.work.slice().sort(compareWork);
     const trSec = typeof transferSection === "function" ? transferSection("oz") : "";
     html = trSec + retSection() + sec("s-work", "truck", "В работе", work)
       + sec("s-done", "checkc", "Доставлено сегодня", b.today.done.sort(([, , a], [, , c]) => String(c.day).localeCompare(String(a.day))))
@@ -1146,25 +1146,44 @@ function moneyRow(m, cat) {
   return `<div class="o-money"><div><span>Товар</span><b>${money(m.goods)} ₽</b></div><div><span>${m.planned ? "Курьеру (план)" : m.auto ? "Курьеру · Ozon" : "Курьеру"}</span><b>${money(m.courier)} ₽</b></div>` +
     `<div class="lv-${m.level || "x"} ${m.profit != null && m.profit < 0 ? "neg" : ""}"><span>Прибыль</span><b>${prof}</b></div></div>`;
 }
+// Только список менеджера. Порядок точек маршрута курьера не меняется.
+function compareWork([a, , da], [b, , db]) {
+  const priority = (p, day) => day.late ? 2 : !isAccepted(DELIV[p.posting_number]) ? 1 : 0;
+  return priority(b, db) - priority(a, da) || flowOf(b).cur - flowOf(a).cur;
+}
+function cardHeader(when, warn, status, address, meta) {
+  return `<header class="o-card-h">
+    <span class="o-when${warn ? " warn" : ""}">${ic("clock", "s")}${e(when || "Без даты")}</span>${status}
+  </header>
+  <div class="o-addr"><b>${e(address || "Адрес уточняется")}</b></div>
+  <div class="order-id">${meta}</div>`;
+}
+function cardFooter(doc, actions) {
+  return `<div class="order-footer">${actions ? `<div class="o-act">${actions}</div>` : ""}
+    <div class="order-links">${doc}<button type="button" class="m-btn tint sm" data-order-info>Подробнее ${ic("chev", "s")}</button></div>
+  </div>`;
+}
 function orderCard(p, i, n = 0, o) {
   if (isFbs(p)) return "";
   const d = DELIV[p.posting_number], st = cardState(p), a = (p.customer || {}).address || {};
   o = o || orderDay(p, d);
-  const [area, rest] = addrParts((d && d.address) || a.address_tail || a.city || "Адрес уточняется");
-  const info = d ? deliveryDetails(d.comment) : {};
-  const time = d ? (info.time || (agreementOf(d) || {}).slot || "") : "";
-  const when = d ? (d.date && d.date !== todayStr() ? shortDate(d.date) + (time ? ", " + time : "") : time || (d.date ? "" : "без даты")) : ozWindow(p).replace(/ МСК$/, "");
+  const address = (d && d.address) || a.address_tail || a.city;
+  const cargo = cargoView(d?.packs);
+  const time = d && (deliveryDetails(d.comment).time || agreementOf(d)?.slot);
+  const when = d ? [d.date ? (d.date === todayStr() ? "Сегодня" : shortDate(d.date)) : "Без даты", time].filter(Boolean).join(", ") : ozWindow(p).replace(/ МСК$/, "");
+  const meta = `${srcBadgeOf(p)}${d?.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? '<span class="o-cb need">Без ЦБ</span>' : ""}${d ? cChip(d) : ""}`;
+  const count = orderPacks(p);
+  const load = cargo.weight || !count ? cargo.summary : count + " уп. · " + kgText(orderKg(p));
   const unload = d ? (d.unload ? deliveryUnloadText(d.unload) : "") : unloadText(p.prr_option);
   const m = orderMoney(p, d, PRICES, ozPayCache());
   const dateAction = canScheduleDate(p, d) ? `<button type="button" class="m-btn tint" data-quick-date="${e(p.posting_number)}">${ic("cal")}Назначить дату</button>` : "";
   const act = dateAction + primaryActions(p, i);
   return `<article class="o-card st-${st.cat}${o.late ? " late" : ""}" data-card="${i}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
-    <header class="o-card-h">${d && d.cb ? `<span class="o-cb">${e(d.cb)}</span>` : st.cat === "new" ? `<span class="o-cb need">Без ЦБ</span>` : ""}${srcBadgeOf(p)}${d && typeof docMark === "function" ? docMark(p.posting_number) : ""}${statusPill(p, o)}${d ? cChip(d) : ""}${when ? `<span class="o-when ${d && !d.date ? "warn" : ""}">${ic("clock", "s")}${e(when)}</span>` : ""}</header>
-    <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
-    <div class="o-meta"><span>${ic("box", "s")}${packingWeight(d?.packs) ? e(d.packs) : e(fmtLine(p)) + " · " + kgText(orderKg(p))}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
-    ${st.cat === "courier" || st.cat === "done" ? flowLine(p) : ""}
+    ${cardHeader(when, d && !d.date, statusPill(p, o), address, meta)}
+    <div class="o-meta"><span>${ic("box", "s")}${e(load)}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
+    ${cargo.check ? '<span class="cargo-warn">Уточните количество в составе заказа</span>' : ""}
     ${moneyRow(m, st.cat)}
-    ${act ? `<div class="o-act">${act}</div>` : ""}
+    ${cardFooter(d ? docMark(p.posting_number) : "", act)}
   </article>`;
 }
 
@@ -1315,10 +1334,12 @@ function infoBlock(p, d) {
   const phone = d ? d.phone : "";
   const row = (icon, k, v, sub = "") => v ? `<div class="o-ii">${ic(icon, "s")}<div><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ""}</div></div>` : "";
   const canEdit = d && ADMIN() && SCRIPT_URL;
+  const cargo = cargoView(d?.packs);
   return `<section class="o-box"><div class="o-box-h"><h3>${ic("orders", "s")}Заказ</h3>${canEdit ? `<button type="button" class="o-edit-btn" data-edit="${e(p.posting_number)}">${ic("edit", "s")}Изменить</button>` : ""}</div>
     ${row("pin", "Адрес", e((d && d.address) || a.address_tail || a.city || "—"), a.comment ? "Покупатель: " + e(a.comment) : "")}
     ${row("cal", "Когда", e(d ? whenLine(d, info, agreementOf(d)) : ozWindow(p) || "—"), d && ozWindow(p) ? "Окно Ozon: " + e(ozWindow(p)) : "")}
-    ${row("box", "Груз", e(d && d.packs ? d.packs : fmtLine(p)), packingWeight(d?.packs) ? "" : kgText(orderKg(p)))}
+    ${row("box", "Груз", e(d && d.packs ? cargo.summary : fmtLine(p)), cargo.weight ? "" : kgText(orderKg(p)))}
+    ${cargoDetails(cargo)}
     ${row("lift", "Разгрузка", e(d ? deliveryUnloadText(d.unload || "Нет") : unloadText(p.prr_option)))}
     ${row("user", "Получатель", e(name), phone ? e(phone) + (d.ext ? " · доб. " + e(d.ext) : "") : "")}
     ${info.foreman ? row("phone", "Прораб", e(info.foreman)) : ""}
@@ -2091,7 +2112,7 @@ $("app").addEventListener("click", ev => {
   if (ev.target.closest("[data-close]")) { closeSheet(); return; }
   // нажатие на карточку (не на её кнопку или поле) открывает меню действий
   const c = ev.target.closest("[data-card]");
-  if (c && !ev.target.closest("a, button, input, textarea, select, label, summary, form, details")) openSheet(+c.dataset.card);
+  if (c && (ev.target.closest("[data-order-info]") || !ev.target.closest("a, button, input, textarea, select, label, summary, form, details"))) openSheet(+c.dataset.card);
 });
 $("app").addEventListener("keydown", ev => {
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-card]")) { ev.preventDefault(); openSheet(+ev.target.dataset.card); }
