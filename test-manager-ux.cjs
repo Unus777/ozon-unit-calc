@@ -90,7 +90,8 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
     const cr = read("courier.html");
     const card = cr.slice(cr.indexOf("function card("), cr.indexOf("// «Согласовал доставку»"));
     assert.match(card, /btn-agree" data-agree=/);
-    assert.match(card, /"Изменить согласование" : "Согласовал доставку"/);
+    assert.match(card, /data-agree=.*aria-label="Изменить согласование"/);
+    assert.match(card, /btn-agree.*Согласовал доставку/);
     assert.match(card, /nextDeliveryAction\(r\)/);
     assert.match(card, /docBtnHtml\(r, "ghost btn-doc"\)/);
     assert.match(card, /rd-pair/);
@@ -184,12 +185,12 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
   });
 
   // ---------- кеш ----------
-  await t("кеш: sw.js v64 и ?v= у изменённых файлов", () => {
-    assert.match(read("sw.js"), /SW_VERSION = "v64-/);
-    assert.match(read("sw.js"), /config\.js\?v=54/);
+  await t("кеш: sw.js v65 и ?v= у изменённых файлов", () => {
+    assert.match(read("sw.js"), /SW_VERSION = "v65-/);
+    assert.match(read("sw.js"), /config\.js\?v=55/);
     const idx = read("index.html"), cr = read("courier.html");
-    for (const s of ["config.js?v=54", "style.css?v=56", "manager.css?v=17", "dealers.js?v=12", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
-    for (const s of ["config.js?v=54", "style.css?v=56"]) assert.ok(cr.includes(s), s);
+    for (const s of ["config.js?v=55", "style.css?v=57", "manager.css?v=18", "dealers.js?v=13", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=55", "style.css?v=57"]) assert.ok(cr.includes(s), s);
   });
   await t("метки курьеров на карте: «Имя · N мин назад», без времени и «в пути»", () => {
     assert.match(read("index.html"), /rm-tag">\$\{e\(c\.name \+ " · " \+ fr\.age\)\}/);

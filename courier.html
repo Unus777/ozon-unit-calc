@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=56">
+<link rel="stylesheet" href="style.css?v=57">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -116,7 +116,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=54"></script>
+<script src="config.js?v=55"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -166,7 +166,7 @@ function telOf(r) {
   return {tel: digits ? `tel:+${digits}${ext ? "," + ext : ""}` : "", ext};
 }
 const unloadText = r => r.unload === "Нет" ? "Без разгрузки" : deliveryUnloadText(r.unload);
-const whenText = r => { const t = deliveryDetails(r.comment).time || (agreementOf(r) || {}).slot; return [r.date === todayStr() ? "Сегодня" : r.date, t].filter(Boolean).join(" ") || r.status; };
+const whenText = r => { const t = deliveryDetails(r.comment).time || (agreementOf(r) || {}).slot; return [r.date === todayStr() ? "Сегодня" : r.date || "Без даты", t].filter(Boolean).join(", "); };
 const isPpz = r => isFbsSheetRow(r);
 
 function parsePacksKg(str, info) {  // Сначала точный вес Ozon, иначе расчёт по формату упаковки
@@ -183,7 +183,7 @@ function docRemember(rows, all) {
   for (const r of rows || []) if (r && r.posting && r.doc && r.doc.name) CDOCS[r.posting] = r.doc;
 }
 const docOfRow = r => r ? (r.doc && r.doc.name ? r.doc : CDOCS[r.posting]) || null : null;
-const docBtnHtml = (r, cls) => `<button type="button" class="${cls}" data-doc="${e(r.posting)}">📄 Открыть накладную</button>`;
+const docBtnHtml = (r, cls) => `<button type="button" class="${cls}" data-doc="${e(r.posting)}" aria-label="Открыть накладную">${ic("note")}Накладная</button>`;
 if (typeof document !== "undefined") document.addEventListener("click", ev => {
   const t = ev.target.closest && ev.target.closest("[data-doc]");
   if (!t) return;
@@ -236,53 +236,64 @@ function retCard(r, n) {
 ${retBody(r, ret)}
 </div>`;
 }
+function cargoFacts(r, cargo, kg) {
+  const weight = cargo.weight || (kg ? "~" + kg + " кг" : "—");
+  return `<div class="facts"><div><span>Упаковки</span><b>${e(cargo.amount)}</b></div>
+    <div><span>${cargo.weight ? "Вес 1С" : "Вес"}</span><b>${e(weight)}</b></div>
+    <div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
+    ${cargo.check ? '<div class="cargo-warn">Уточните количество в составе заказа</div>' : ""}
+    ${cargoDetails(cargo)}`;
+}
 function card(r, next, n) {
   if (isPpz(r)) return "";
   if (isReturnRow(r)) return retCard(r, n);
   const done = r.status === "Доставлен" || r.status === "Отменён";
-  const {kg} = parsePacksKg(r.packs, deliveryDetails(r.comment));
+  const cargo = cargoView(r.packs);
   const a = agreementOf(r);
   const pinCls = r.status === "Согласован" || a ? "st-g" : "st-n";
   if (r.posting !== OPEN) {  // свёрнутая строка: нажатие раскрывает; звонок и маршрут — сразу
     const mark = n ? `<span class="n ${pinCls}">${n}</span>`
       : done ? `<span class="n g">${ic("check", "s")}</span>`
       : a ? `<span class="n g">${ic("calcheck", "s")}</span>` : `<span class="n a">${ic("clock", "s")}</span>`;
-    const state = done ? r.status.toLowerCase() : a ? agreedLabel(a).toLowerCase() : "не согласовано";
     const {tel} = telOf(r);
-    const acts = done ? "" : `<span class="crow-act">${tel ? `<a class="crow-btn" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}</a>` : ""}${docOfRow(r) ? `<button type="button" class="crow-btn crow-doc" data-doc="${e(r.posting)}" aria-label="Открыть накладную">📄</button>` : ""}<a class="crow-btn" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener" aria-label="Маршрут">${ic("nav")}</a></span>`;
+    const acts = done ? "" : `<span class="crow-act">${tel ? `<a class="crow-btn" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}</a>` : ""}${docOfRow(r) ? `<button type="button" class="crow-btn crow-doc" data-doc="${e(r.posting)}" aria-label="Открыть накладную">${ic("note")}</button>` : ""}<a class="crow-btn" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener" aria-label="Маршрут">${ic("nav")}</a></span>`;
     return `<div class="crow${r.posting === FOCUS ? " hl" : ""}" data-row="${e(r.posting)}">${mark}` +
       `<button type="button" class="crow-hit" data-row="${e(r.posting)}"><span class="crow-main"><b>${e(r.address || r.cb)}</b>` +
-      `<span class="mut">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")} · ${e(whenText(r) || state)}${done ? "" : cashBlock(r, true)}</span></span>` +
+      `<span class="mut">${srcTag(r)}${e(r.cb)} · ${e(done ? r.status : whenText(r))} · ${e(cargo.summary)}${done ? "" : cashBlock(r, true)}</span></span>` +
       `<span class="crow-pay num">${rub(r.pay)}</span></button>${acts}</div>`;
   }
   const info = deliveryDetails(r.comment), {tel} = telOf(r);
   let foreman = "";
   try { foreman = foremanPhone(info.foreman); } catch {}
-  const badgeTxt = done ? r.status : whenText(r);
+  const notes = courierNotes(r.courier_comment);
+  const state = done ? r.status : notes.onsite ? "На месте" : notes.enroute ? "В пути" : isAccepted(r) ? "Принят" : "Новый";
+  const {kg} = parsePacksKg(r.packs, info);
   const agreeRow = done ? "" : a
-    ? `<div class="agree">${ic("checkc")}<span class="tx">Согласовано с ${e(a.who)}ом<small>${a.slot ? "интервал " + e(slotLabel(a.slot)) + " · " : ""}${e(a.day === todayStr().slice(0, 5) ? "сегодня в " + a.time : a.day + " в " + a.time)}${ozMark(r)}</small></span></div>`
+    ? `<button type="button" class="agree agreed-edit" data-agree="${e(r.posting)}" aria-label="Изменить согласование">${ic("checkc")}<span class="tx">Согласовано с ${e(a.who)}ом<small>${a.slot ? "интервал " + e(slotLabel(a.slot)) + " · " : ""}${e(a.day === todayStr().slice(0, 5) ? "сегодня в " + a.time : a.day + " в " + a.time)}${ozMark(r)}</small></span>${ic("edit","s")}</button>`
     : `<div class="agree no"><span class="dot a"></span>Не согласовано<small>до выезда</small></div>`;
   const tr = done ? null : transferOf(r);
   const transferRow = tr ? `<div class="agree no">${ic("swap")}<span class="tx">Запрос на передачу: ${e(tr.reason)}${tr.note ? " — " + e(tr.note) : ""}<small>ждём решения менеджера</small></span><button type="button" class="soft" style="min-height:32px;height:32px;padding:0 10px;font-size:13px" data-transfer-cancel="${e(r.posting)}">Отменить</button></div>` : "";
-  const calls = [foreman ? `<a class="btn ghost btn-call" href="tel:${e(foreman)}" aria-label="Позвонить прорабу">${ic("user")}Прорабу</a>` : "",
-    tel ? `<a class="btn ghost btn-call" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}Клиенту</a>` : ""].filter(Boolean);
+  const deliveredAt = r.status === "Доставлен" && r.delivered_at
+    ? `<div class="done-line">${ic("checkc")}Вручён ${e(r.delivered_at)}</div>` : "";
+  const calls = [foreman ? `<a class="btn ghost btn-call" href="tel:${e(foreman)}" aria-label="Позвонить прорабу">${ic("user")}Прораб</a>` : "",
+    tel ? `<a class="btn ghost btn-call" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}Клиент</a>` : ""].filter(Boolean);
   return `<div class="card order open pt${next && !done ? " is-next" : ""}${r.posting === FOCUS ? " hl" : ""}" data-posting="${e(r.posting)}">
-<div class="ph"><div class="r next-head">${n ? `<span class="next-n ${pinCls}">${n}</span>` : ""}<div class="grow">${next && !done ? `<span class="nextk">Следующий заказ</span>` : `<span class="badge ${done ? "done" : "way plain"}">${done ? ic("check") : ic("clock")}${e(badgeTxt)}</span>`}</div><span class="pay">${rub(r.pay)}</span><button type="button" class="more-btn" data-mmore="${e(r.posting)}" aria-label="Все действия с заказом">${ic("more")}</button></div>
-<div class="addr">${e(r.address)}</div><div class="pn" style="margin-top:4px">${srcTag(r)}${next && !done ? `${e(badgeTxt)} · ` : ""}${e(r.cb)} · ${e(r.packs || "—")}${kg && !packingWeight(r.packs) ? " · ~" + kg + " кг" : ""}</div></div>
+<div class="ph"><div class="trip-head">${n ? `<span class="next-n ${pinCls}" ${next ? 'aria-label="Следующий заказ"' : ""}>${n}</span>` : ""}
+<b>${e(whenText(r))}</b><span class="trip-state ${r.status === "Отменён" ? "cancelled" : done ? "closed" : !isAccepted(r) ? "waiting" : ""}">${e(state)}</span></div>
+<div class="addr">${e(r.address || "Адрес уточняется")}</div><div class="pn">${srcTag(r)}${e(r.cb || r.posting)}</div></div>
 ${cashBlock(r)}
-${stepsHtml(r)}
 ${agreeRow}
 ${transferRow}
-<div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `${packingWeight(r.packs) ? kg.toLocaleString("ru-RU") : "~" + kg} кг` : "—"}</b></div>
-<div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
+${cargoFacts(r, cargo, kg)}
 ${noteBlock(r.comment, "note")}
-${done ? `<div class="done-line">${ic("checkc")}Доставлен${r.delivered_at ? " " + e(r.delivered_at) : ""}</div>${docOfRow(r) ? docBtnHtml(r, "ghost full doc-done") : ""}` : `<div class="pa calls-${calls.length}${docOfRow(r) ? " has-doc" : ""}">
-${calls.join("")}
-<button type="button" class="${a ? "soft" : "tint"} full btn-agree" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить согласование" : "Согласовал доставку"}</button>
-${docOfRow(r) ? `<div class="rd-pair"><a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>${docBtnHtml(r, "ghost btn-doc")}</div>`
-  : `<a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>`}
+<div class="trip-pay"><span>За этот заказ</span><b class="num">${rub(r.pay)}</b></div>
+${done ? `${deliveredAt}${docOfRow(r) ? docBtnHtml(r, "ghost full doc-done") : ""}` : `<div class="trip-actions">
+${a ? "" : `<button type="button" class="tint full btn-agree" data-agree="${e(r.posting)}">${ic("calcheck")}Согласовал доставку</button>`}
+<div class="trip-links${calls.length === 2 ? " two-calls" : ""}">${calls.join("")}
+<div class="rd-pair"><a class="btn ghost btn-route" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener">${ic("nav")}Маршрут</a>${docOfRow(r) ? docBtnHtml(r, "ghost btn-doc") : ""}</div></div>
 ${nextDeliveryAction(r)}
-${isReturnRow(r) ? "" : `<button type="button" class="ghost full" data-transfer="${e(r.posting)}">${ic("swap")}${tr ? "Изменить запрос передачи" : "Передать другому курьеру"}</button>`}</div>`}
+</div>`}
+<button type="button" class="trip-more" data-mmore="${e(r.posting)}">${ic("more")}Другие действия</button>
 </div>`;
 }
 
@@ -397,7 +408,7 @@ function openCSheet(posting) {
   let foreman = "";
   try { foreman = foremanPhone(info.foreman); } catch {}  // старый некорректный номер не превращаем в ссылку
   $("sheetPanel").innerHTML = `<div class="order" data-posting="${e(r.posting)}"><div class="grab"></div>
-<div class="shead"><div><b>${e(r.cb)} · ${e(r.packs)}</b><div class="mut">${e(r.posting)} · ${e(r.address)}</div></div></div>
+<div class="shead"><div><b>${e(r.cb)} · ${e(cargoView(r.packs).summary)}</b><div class="mut">${e(r.posting)} · ${e(r.address)}</div></div></div>
 ${r.status === "Отменён" ? "" : timelineHtml([
   {label: "Заказ получен", when: r.sent, done: true},
   {label: r.date ? `Доставка на ${shortDate(r.date)}` : "Согласовать дату с клиентом", when: info.time, done: !!r.date || done},
@@ -537,7 +548,10 @@ function draw(anim) {
   const laterHtml = TAB === "today" && later.length ? '<div class="sec"><b>Позже</b></div>' + later.map(r => card(r, false, numOf(r.posting))).join("") : "";
   const doneHtml = TAB === "today" && todayDone.length ? `<div class="sec"><b>Сдано сегодня</b><span>${rub(earnedToday)}</span></div>` + todayDone.map(r => card(r, false, 0)).join("") : "";
   $("list").classList.toggle("anim", !!anim);
+  const expanded = $("list").querySelector("details.cargo[open]")?.closest("[data-posting]")?.dataset.posting;
   $("list").innerHTML = head + listHtml + laterHtml + doneHtml;
+  const cargo = $("list").querySelector("details.cargo");
+  if (expanded && cargo?.closest("[data-posting]")?.dataset.posting === expanded) cargo.open = true;
   if (FOCUS) document.querySelector(".order.hl")?.scrollIntoView({block: "center"});
 }
 
@@ -744,11 +758,10 @@ function mcardHtml(r, n) {
   const agreeBtn = `<button type="button" class="${a ? "soft" : "tint"}" data-agree="${e(r.posting)}">${ic("calcheck")}${a ? "Изменить" : "Согласовал"}</button>`;
   return `<div class="order mc ${stCls(r)}" data-posting="${e(r.posting)}">
 <div class="mc-h"><span class="mc-n">${n}</span><div class="grow"><div class="mc-k"><span class="mc-st">${e(stText(r))}</span><span class="num">${e(shortDate(whenText(r)))}</span></div>
-<div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${srcTag(r)}${e(r.cb)} · ${e(r.packs || "—")}${kg && !packingWeight(r.packs) ? " · ~" + kg + " кг" : ""}</div></div>
+<div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${srcTag(r)}${e(r.cb)}</div></div>
 <button type="button" class="ghost sq" data-mmore="${e(r.posting)}" aria-label="Все действия с заказом">${ic("more")}</button>
 <button type="button" class="mc-x" data-mclose aria-label="Закрыть карточку">${ic("x")}</button></div>
-<div class="facts"><div><span>Везти</span><b>${e(r.packs || "—")}</b></div><div><span>Вес</span><b>${kg ? `${packingWeight(r.packs) ? kg.toLocaleString("ru-RU") : "~" + kg} кг` : "—"}</b></div>
-<div class="${r.unload && r.unload !== "Нет" ? "warn" : ""}"><span>Разгрузка</span><b>${e(unloadText(r))}</b></div></div>
+${cargoFacts(r, cargoView(r.packs), kg)}
 ${noteBlock(r.comment, "mc-note")}
 ${cashBlock(r)}
 <div class="mc-pay"><span>Оплата за точку</span><b class="num">${rub(r.pay)}</b></div>
@@ -764,7 +777,7 @@ function stopHtml(r, n, leg) {
   const on = r.posting === SEL;
   const meta = [shortDate(whenText(r)), r.unload && r.unload !== "Нет" ? "разгрузка: " + r.unload : "без разгрузки"].filter(Boolean).join(" · ");
   return `<li><button type="button" class="mstop ${n ? stCls(r) : "st-x"}${on ? " on" : ""}" ${n ? `data-mpick` : `data-mmore`}="${e(r.posting)}" aria-pressed="${on}">
-<span class="mn">${n || ic("pin", "s")}</span><span class="ms-main"><b>${isDealerRow(r) ? '<span class="src dl">Дилер</span>' : ""}${e(r.cb)} · ${e(r.packs || "—")}${cashBlock(r, true)}</b><span class="ms-ad">${e(r.address || "Адрес уточняется")}</span><span class="ms-mt">${e(meta)}</span></span>
+<span class="mn">${n || ic("pin", "s")}</span><span class="ms-main"><b>${isDealerRow(r) ? '<span class="src dl">Дилер</span>' : ""}${e(r.cb)} · ${e(cargoView(r.packs).summary)}${cashBlock(r, true)}</b><span class="ms-ad">${e(r.address || "Адрес уточняется")}</span><span class="ms-mt">${e(meta)}</span></span>
 <span class="ms-r"><b class="num">${rub(r.pay)}</b>${leg ? `<span>${leg}</span>` : ""}</span></button></li>`;
 }
 

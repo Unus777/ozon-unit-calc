@@ -330,7 +330,7 @@ t("чистка: доставленные / отменённые старше 60
 t("курьер: кнопка «Открыть накладную» рядом с маршрутом, get_doc по ключу курьера, без слежки", () => {
   const html = fs.readFileSync("courier.html", "utf8");
   assert.match(html, /rd-pair"><a class="btn ghost btn-route"[^\n]*docBtnHtml\(r, "ghost btn-doc"\)/);
-  assert.match(html, /📄 Открыть накладную/);
+  assert.match(html, /aria-label="Открыть накладную">.*ic\("note"\).*Накладная/);
   assert.match(html, /docOpenFor\(KEY, /);
   assert.ok(!/трек|отслеж|слежк|tracking/i.test(html), "в приложении курьера не должно быть текста про отслеживание");
   const cfg = fs.readFileSync("config.js", "utf8");
@@ -361,11 +361,11 @@ t("менеджер и дилеры: блок «Документ 1С» и заг
   const oz = ctx.docBlockHtml("1-1-1", "ЦБ-2", "ozon");
   assert.ok(!/data-doc-pick/.test(oz), "дилеры не прикрепляют к Ozon-заказам");
 });
-t("кеш: sw.js v64, новые ?v=", () => {
-  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v64-/);
+t("кеш: sw.js v65, новые ?v=", () => {
+  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v65-/);
   const idx = fs.readFileSync("index.html", "utf8"), cr = fs.readFileSync("courier.html", "utf8");
-  for (const s of ["config.js?v=54", "fbs.js?v=41", "style.css?v=56", "manager.css?v=17", "dealers.js?v=12"]) assert.ok(idx.includes(s), s);
-  for (const s of ["config.js?v=54", "fbs.js?v=41", "style.css?v=56"]) assert.ok(cr.includes(s), s);
+  for (const s of ["config.js?v=55", "fbs.js?v=41", "style.css?v=57", "manager.css?v=18", "dealers.js?v=13"]) assert.ok(idx.includes(s), s);
+  for (const s of ["config.js?v=55", "fbs.js?v=41", "style.css?v=57"]) assert.ok(cr.includes(s), s);
 });
 
 /* ---------- синтаксис ---------- */

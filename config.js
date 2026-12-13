@@ -1146,3 +1146,27 @@ function packingWeight(packs) {
   const match = /\| Вес 1С: (\d+(?:[.,]\d+)?) кг$/.exec(String(packs || ""));
   return match ? Number(match[1].replace(",", ".")) : 0;
 }
+
+// Представление груза для карточек. Исходный текст нужен для синхронизации и редактирования.
+function cargoView(packs) {
+  const raw = String(packs || "").trim();
+  const kg = packingWeight(raw);
+  const body = kg ? raw.slice(0, raw.lastIndexOf("| Вес 1С:")).trim() : raw;
+  const total = body.match(/\| Всего упаковок: (\d+)$/);
+  const lines = (total ? body.slice(0, total.index) : body).trim().split(/;\s*/).filter(Boolean);
+  const count = total ? Number(total[1]) : packsCount(body);
+  const amount = count ? count + " уп." : body || "—";
+  const weight = kg ? kg.toLocaleString("ru-RU", {maximumFractionDigits: 6}) + " кг" : "";
+  // Сохраняем свободное описание в старых заказах, в том числе когда количество не указано.
+  const expand = kg || total || (count && !/^\d+\s*уп\.?$/i.test(body));
+  const summary = [amount, weight && weight + " по 1С", lines.length > 1 && plural(lines.length, "позиция", "позиции", "позиций")].filter(Boolean).join(" · ");
+  return {amount, weight, summary, lines: expand ? lines : [], check: /количество уточнить/i.test(body)};
+}
+function cargoDetails(cargo) {
+  if (!cargo.lines.length) return "";
+  const rows = cargo.lines.map(line => {
+    const part = line.match(/^(\d+)\s*уп\.?\s*·\s*(.+)$/i);
+    return `<li><span>${e(part ? part[2] : line)}</span>${part ? `<b>${e(part[1])} уп.</b>` : ""}</li>`;
+  }).join("");
+  return `<details class="cargo"><summary>${ic("box", "s")}Состав заказа · ${plural(cargo.lines.length, "позиция", "позиции", "позиций")}${ic("chev", "s")}</summary><ul>${rows}</ul></details>`;
+}

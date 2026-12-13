@@ -84,10 +84,17 @@ function dealerBadge() {
 
 function dlState(r) {
   if (r.status === "Отменён") return {k: "cancel", label: "Отменён", cls: "red", ic: "x"};
-  if (r.status === "Доставлен") return {k: "done", label: isAssigned(r) && r.courier !== DL_UNASSIGNED ? `Доставил ${rowCourierName(r)}` : "Доставлен", cls: "green", ic: "check"};
+  if (r.status === "Доставлен") return {k: "done", label: "Доставлен", cls: "green", ic: "check"};
   if (!isAssigned(r)) return {k: "new", label: "Без курьера", cls: "amber", ic: "user"};
-  if (r.status === "Согласован" || agreementOf(r)) return {k: "agreed", label: `${rowCourierName(r)} · согласовано`, cls: "indigo", ic: "calcheck"};
-  return {k: "sent", label: `У курьера · ${rowCourierName(r)}`, cls: "blue", ic: "truck"};
+  const notes = courierNotes(r.courier_comment);
+  if (notes.onsite) return {k: "onsite", label: "На месте", cls: "violet", ic: "pin"};
+  if (notes.enroute) return {k: "enroute", label: "В пути", cls: "blue", ic: "truck"};
+  if (r.status === "Согласован" || agreementOf(r)) return {k: "agreed", label: "Согласован", cls: "indigo", ic: "calcheck"};
+  return isAccepted(r) ? {k: "ack", label: "Принят", cls: "blue", ic: "check"} :
+    {k: "sent", label: "Не принят", cls: "amber", ic: "send"};
+}
+function dlCourierLabel(r) {
+  return isAssigned(r) ? cChip(r) || e(rowCourierName(r)) : "";
 }
 const DL_FILTERS = [
   ["work", "В работе", r => dlActive(r)],
@@ -100,9 +107,18 @@ const DL_FILTERS = [
   ["history", "История", r => !dlActive(r)],
 ];
 function dlSort(list, hist) {
+  const today = dlIso(dlDay(0));
   const key = r => dlIso(r.date) || "9999";
+  const priority = r => {
+    if (!dlActive(r)) return 0;
+    if (key(r) < today) return 3;
+    if (!r.date || !isAssigned(r)) return 2;
+    const d = dealerOf(r);
+    return d.check.length || !d.price || !r.phone || !isAccepted(r) ? 1 : 0;
+  };
+  const ranks = new Map(hist ? [] : list.map(r => [r, priority(r)]));
   return list.slice().sort((a, b) => hist ? (dlIso(b.date) || "").localeCompare(dlIso(a.date) || "") || b.posting.localeCompare(a.posting)
-    : key(a).localeCompare(key(b)) || a.posting.localeCompare(b.posting));
+    : ranks.get(b) - ranks.get(a) || key(a).localeCompare(key(b)) || a.posting.localeCompare(b.posting));
 }
 function dlFlags(r, d) {
   const list = d.check.filter(f => f !== "price" && !(f === "date" && !dlActive(r)));
@@ -114,9 +130,10 @@ function dlPhone(p) {
 }
 function dlWhen(r) {
   const info = deliveryDetails(r.comment), d = dealerOf(r);
-  if (!r.date) return "без даты";
-  const day = r.date === dlDay(0) ? "сегодня" : r.date === dlDay(1) ? "завтра" : shortDate(r.date);
-  return (d.deadline ? "до " : "") + day + (info.time ? ", " + info.time : "");
+  if (!r.date) return "Без даты";
+  const day = r.date === dlDay(0) ? "Сегодня" : r.date === dlDay(1) ? "Завтра" : shortDate(r.date);
+  const slot = info.time || agreementOf(r)?.slot;
+  return (d.deadline ? "До " + day.toLowerCase() : day) + (slot ? ", " + slot : "");
 }
 // «Назначить дату» прямо с карточки дилерского заказа без даты: дата и время, остальные поля заказа не трогаем
 const dlCanQuickDate = r => !!r && !!SCRIPT_URL && !!DKEY() && dlActive(r) && !r.date && /^DL-\d+$/.test(String(r.posting || "").trim());
@@ -159,22 +176,27 @@ async function dlQuickDateSubmit(f) {
   }
 }
 function dlCard(r, n) {
-  const d = dealerOf(r), st = dlState(r), cash = dealerCash(r), [area, rest] = addrParts(r.address || "Адрес не указан");
+  const d = dealerOf(r), st = dlState(r), cash = dealerCash(r);
+  const cargo = cargoView(r.packs);
+  const date = dlIso(r.date);
+  const late = dlActive(r) && date && date < dlIso(dlDay(0));
+  const status = late ? '<span class="o-pill red">Дата прошла</span>' : `<span class="o-pill ${st.cls}">${e(st.label)}</span>`;
+  const meta = `<span class="src dl">Дилер</span><span class="o-cb">${e(r.cb || r.posting)}</span>${dlCourierLabel(r)}`;
   const flags = dlActive(r) ? dlFlags(r, d) : "";
   const noPrice = d.price == null || d.price === 0;
-  const price = noPrice ? `<span class="d-price miss">${ic("alert", "s")}Сумма за доставку не указана</span>` : `<span class="d-price">Сумма за доставку <b>${rub(d.price)}</b></span>`;
+  const price = noPrice ? `<span class="d-price miss">${ic("alert", "s")}Сумма за доставку не указана</span>` : `<span class="d-price">Доставка <b>${rub(d.price)}</b></span>`;
   const pay = ADMIN() && num(r.pay) ? `<span class="d-pay">Курьеру <b>${rub(num(r.pay))}</b></span>` : "";
   const dateBtn = dlCanQuickDate(r) ? `<button type="button" class="m-btn tint sm" data-dquick="${e(r.posting)}">${ic("cal")}Назначить дату</button>` : "";
   const act = dateBtn + (dlActive(r) && !isAssigned(r) ? `<button type="button" class="m-btn pri sm" data-dsend="${e(r.posting)}">${ic("send")}Отправить курьеру</button>`
     : cash && r.status === "Доставлен" && !cash.done ? `<button type="button" class="m-btn ok sm" data-dcash="${e(r.posting)}">${ic("cash")}Наличные сданы</button>` : "");
-  return `<article class="o-card d-card st-${st.k}${flags || (noPrice && dlActive(r)) ? " d-attn" : ""}" data-dcard="${e(r.posting)}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
-  <header class="o-card-h"><span class="o-cb">${e(r.cb || r.posting)}</span>${docMark(r.posting)}<span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span>${isAssigned(r) ? cChip(r) : ""}
-  <span class="o-when ${!r.date && dlActive(r) ? "warn" : ""}">${ic("clock", "s")}${e(dlWhen(r))}</span></header>
-  <div class="o-addr"><b>${e(area)}</b>${rest ? `<span>${e(rest)}</span>` : ""}</div>
-  <div class="o-meta"><span>${ic("box", "s")}${e(r.packs || "кол-во не указано")}</span>${r.phone ? `<span>${ic("phone", "s")}${e(dlPhone(r.phone))}</span>` : `<span class="d-miss">${ic("phone", "s")}нет телефона</span>`}${d.want && !isAssigned(r) ? `<span>${ic("user", "s")}дилер указал: ${e(d.want)}</span>` : ""}</div>
+  return `<article class="o-card d-card st-${st.k}${late ? " late" : ""}${flags || (noPrice && dlActive(r)) ? " d-attn" : ""}" data-dcard="${e(r.posting)}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
+  ${cardHeader(dlWhen(r), !r.date && dlActive(r), status, r.address, meta)}
+  <div class="o-meta"><span>${ic("box", "s")}${e(r.packs ? cargo.summary : "Количество не указано")}</span>
+  ${!r.phone ? `<span class="d-miss">${ic("phone", "s")}Нет телефона</span>` : ""}${d.want && !isAssigned(r) ? `<span>${ic("user", "s")}Дилер указал: ${e(d.want)}</span>` : ""}</div>
+  ${cargo.check ? '<span class="cargo-warn">Уточните количество в составе заказа</span>' : ""}
   ${flags ? `<div class="d-flags">${flags}</div>` : ""}
   <div class="d-money">${price}${cash ? `<span class="d-cash${cash.done ? " done" : ""}">${ic("cash", "s")}Наличные ${rub(cash.sum)}${cash.done ? " · сданы" : ""}</span>` : ""}${pay}</div>
-  ${act ? `<div class="o-act">${act}</div>` : ""}
+  ${cardFooter(docMark(r.posting), act)}
 </article>`;
 }
 function dlKpis() {
@@ -183,7 +205,7 @@ function dlKpis() {
     ["В работе", act.length, ""],
     ["Без курьера", act.filter(r => !isAssigned(r)).length, act.some(r => !isAssigned(r)) ? "amber" : ""],
     ["Наличные · не сданы", rub(cashDue.reduce((s, r) => s + dealerCash(r).sum, 0)), cashDue.length ? "green" : ""],
-    ["Без суммы за доставку", DROWS.filter(r => r.status !== "Отменён" && (dealerOf(r).price == null || dealerOf(r).price === 0)).length, "red"],
+    ["Нет цены доставки", DROWS.filter(r => r.status !== "Отменён" && (dealerOf(r).price == null || dealerOf(r).price === 0)).length, "red"],
   ];
   return `<div class="d-kpis">${tiles.map(([k, v, c]) => `<div class="d-kpi ${c}"><span>${k}</span><b class="num">${v}</b></div>`).join("")}</div>`;
 }
@@ -235,10 +257,11 @@ function openDealer(posting) {
     DL_TABLE ? `<a class="m-qa" href="${e(DL_TABLE)}${d.row ? (DL_TABLE.includes("#") ? "&" : "#") + "range=A" + d.row : ""}" target="_blank" rel="noopener">${ic("link")}<span>${d.row ? "Строка " + d.row : "Таблица"}</span></a>` : "",
     ADMIN() && live && isAssigned(r) ? `<button type="button" class="m-qa" data-remind="${e(r.posting)}">${ic("bell")}<span>Напомнить</span></button>` : "",
   ].filter(Boolean).join("");
+  const cargo = cargoView(r.packs);
   const factsRaw = [
     ["Сумма за доставку", d.price == null || d.price === 0 ? `<span class="d-miss">не указано</span>` : rub(d.price)],
     ADMIN() ? ["Курьеру", num(r.pay) ? rub(num(r.pay)) : "—"] : null,
-    ["Упаковок", e(r.packs || "—")],
+    ["Груз", e(cargo.summary)],
     ["Дата", e(dlWhen(r))],
   ].filter(Boolean);
   const factsN = factsRaw.length % 2 ? 3 : 2;  // 4 плитки — 2×2, 3 плитки — в ряд: без одинокой плитки внизу
@@ -259,13 +282,14 @@ function openDealer(posting) {
   <div class="sdock sd-col"><div class="sd-row"><button type="button" class="soft" data-close>Закрыть</button><button class="f1 m-go">${ic("send")}${isAssigned(r) ? "Сохранить" : "Отправить курьеру"}</button></div>${more ? `<div class="sd-sec">${more}</div>` : ""}</div>
 </form>` : "";
   $("sheetPanel").innerHTML = `<div class="grab"></div>
-<div class="m-sh-head"><div><div class="m-eyebrow"><span class="src dl">Дилер</span><span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span><span class="o-cb">${e(r.cb)}</span></div>
+<div class="m-sh-head"><div><div class="m-eyebrow"><span class="src dl">Дилер</span><span class="o-pill ${st.cls}">${ic(st.ic)}${e(st.label)}</span>${dlCourierLabel(r)}<span class="o-cb">${e(r.cb)}</span></div>
 <h2>${e(area)}</h2><div class="mut">${e(rest)}</div></div>
 <button type="button" class="m-x" data-close aria-label="Закрыть">${ic("x")}</button></div>
 ${qa ? `<div class="m-qas">${qa}</div>` : ""}
 ${cash ? `<div class="cash-big${cash.done ? " done" : ""}">${ic("cash")}<div><small>${cash.done ? "Наличные сданы " + e(String(cash.at).slice(0, 5)) : "Курьер берёт наличными"}</small><b class="num">${rub(cash.sum)}</b></div></div>` : ""}
 ${flags ? `<div class="d-flags">${flags}</div>` : ""}
 <div class="d-facts" style="--n:${factsN}">${facts}</div>
+${cargoDetails(cargo)}
 ${r.phone ? `<p class="d-line">${ic("phone", "s")}<a href="${e(tel)}">${e(dlPhone(r.phone))}</a></p>` : `<p class="d-line d-miss">${ic("phone", "s")}Телефон не распознан — проверьте в таблице дилеров</p>`}
 ${note}
 ${docBlockHtml(r.posting, r.cb, "dl")}
@@ -319,7 +343,7 @@ function docSync(rows) {
   }
 }
 const docOf = p => DOCS[p] || null;
-const docMark = p => docOf(p) ? '<button type="button" class="o-docmark" data-doc-open="' + e(p) + '" title="Открыть накладную" aria-label="Открыть накладную">📄 Накладная</button>' : "";
+const docMark = p => docOf(p) ? '<button type="button" class="o-docmark" data-doc-open="' + e(p) + '" title="Открыть накладную" aria-label="Открыть накладную">' + ic("note", "s") + 'Накладная</button>' : "";
 // how: "ozon" — номер правится окном «Номер ЦБ» (там же FBS); "dl" — номер из таблицы дилеров
 function docBlockHtml(posting, cb, how) {
   const d = docOf(posting), can = docCanEdit(posting), pe = e(posting);
@@ -334,7 +358,7 @@ function docBlockHtml(posting, cb, how) {
       '<small class="m-doc-hint">PDF 1С заполнит номер, упаковки и вес. Для фото введите данные вручную. До 8 МБ.</small>'
     : '<small class="m-doc-hint">Файл не прикреплён</small>';
   return '<section class="o-box m-doc" data-docbox="' + pe + '" data-cb="' + e(cb || "") + '" data-how="' + e(how || "") + '">' +
-    '<div class="o-box-h"><h3>📄 Документ 1С</h3></div><div class="m-doc-num">' + num + edit + "</div>" + file +
+    '<div class="o-box-h"><h3>' + ic("note", "s") + 'Документ 1С</h3></div><div class="m-doc-num">' + num + edit + "</div>" + file +
     (can ? '<input type="file" accept="application/pdf,image/*" data-doc-file="' + pe + '" hidden>' : "") + "</section>";
 }
 function docRedraw(posting) {
@@ -540,7 +564,7 @@ function openNewDealerSheet() {
     <label class="d-f"><span>Номер ЦБ / заказа</span><input name="cb" placeholder="ЦБ-1056" autocomplete="off"></label>
     <label class="d-f"><span>Упаковок</span><input name="packs" placeholder="14 уп" autocomplete="off"></label>
   </div>
-  <label class="d-f m-doc-f"><span>📄 Накладная ЦБ / УУЦБ — PDF или фото (необязательно)</span><input type="file" name="docfile" accept="application/pdf,image/*"><small class="m-doc-hint">PDF 1С заполнит номер, упаковки и вес. Для фото введите данные вручную. До 8 МБ.</small></label>
+  <label class="d-f m-doc-f"><span>${ic("note", "s")} Накладная ЦБ / УУЦБ — PDF или фото (необязательно)</span><input type="file" name="docfile" accept="application/pdf,image/*"><small class="m-doc-hint">PDF 1С заполнит номер, упаковки и вес. Для фото введите данные вручную. До 8 МБ.</small></label>
   <label class="d-f"><span>Адрес доставки</span><textarea name="address" rows="2" placeholder="г. Химки, ул. Молодёжная, 18" required></textarea></label>
   <div class="d-row2">
     <label class="d-f"><span>Телефон клиента</span><input name="phone" type="tel" inputmode="tel" placeholder="+7 900 000-00-00" autocomplete="off"></label>
@@ -659,7 +683,7 @@ document.addEventListener("click", ev => {
     return;
   }
   if (t.hasAttribute("data-dlogout")) { if (confirm("Выйти из раздела «Дилеры» на этом устройстве?")) { store.del("dlv_dealer"); location.reload(); } return; }
-  if (t.dataset.dcard && !ev.target.closest("a,button:not([data-dcard])")) openDealer(t.dataset.dcard);
+  if (t.dataset.dcard && (ev.target.closest("[data-order-info]") || !ev.target.closest("a,button:not([data-dcard])"))) openDealer(t.dataset.dcard);
 });
 document.addEventListener("keydown", ev => {
   const c = ev.target.closest && ev.target.closest("[data-dcard]");
