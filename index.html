@@ -53,7 +53,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
 <link rel="stylesheet" href="style.css?v=57">
-<link rel="stylesheet" href="manager.css?v=18">
+<link rel="stylesheet" href="manager.css?v=19">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -230,8 +230,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
-<script src="dealers.js?v=13"></script>
-<script src="couriers.js?v=7"></script>
+<script src="dealers.js?v=14"></script>
+<script src="couriers.js?v=8"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -655,9 +655,12 @@ async function checkPending() {
   if (changed && ORDERS.length) drawOrders();
 }
 setInterval(checkPending, 30000);
-let OTAB = "today", FIND = "";
+let OTAB = "today", FIND = "", searchAllDates = true, searchLimit = 40;
 $("searchBox").addEventListener("submit", ev => ev.preventDefault());
-$("find").addEventListener("input", () => { FIND = $("find").value.trim().toLowerCase(); drawOrders(true); });
+$("find").addEventListener("input", () => {
+  if (!FIND) searchAllDates = true;
+  FIND = $("find").value.trim(); searchLimit = 40; drawOrders(true);
+});
 
 const CLS = {red: "c-r", yellow: "c-a", green: "c-g"};
 let OMAP = null, OMAP_P = null, OPINS = [], OME = null, OMAP_KEY = "", ROUTE_KEY = "";
@@ -964,61 +967,91 @@ function archivePeriod() {
 let SF = store.get("src_filter") || "all";
 const srcPass = ([p]) => SF === "all" || srcOfPosting(p.posting_number, p) === SF;
 const okPass = x => cfPass(x) && srcPass(x);
-function srcBar() {
-  if (SF !== "all" && !SOURCES[SF]) SF = "all";
-  const live = (ORDERS || []).filter(p => !isFbs(p) && ["ship", "way"].includes(stage(p.status)[0]));
-  const n = id => live.filter(p => srcOfPosting(p.posting_number, p) === id).length;
-  const chips = [["all", "Все", live.length, ""]].concat(SOURCE_FILTERS.map(id => [id, SOURCES[id].label, n(id), SOURCES[id].cls]));
-  return `<div class="c-bar o-srcbar"><div><small class="m-hint">Магазин · заказы в работе</small><div class="c-fchips sf-chips" role="tablist" aria-label="Магазин">${chips.map(([id, label, cnt, cls]) =>
+function srcBar(rows) {
+  const sources = rows.map(([p]) => srcOfPosting(p.posting_number, p));
+  const n = id => sources.filter(key => key === id).length;
+  const chips = [["all", "Все", rows.length, ""]].concat(SOURCE_FILTERS.map(id => [id, SOURCES[id].label, n(id), SOURCES[id].cls]));
+  return `<div class="c-bar o-srcbar"><div><small class="m-hint">Магазин</small><div class="c-fchips sf-chips" role="tablist" aria-label="Магазин">${chips.map(([id, label, cnt, cls]) =>
     `<button type="button" role="tab" data-sf="${id}" aria-selected="${SF === id}"${cls ? ` class="sf-${cls}"` : ""}>${cls ? "<i></i>" : ""}${e(label)}<em>${cnt}</em></button>`).join("")}</div></div></div>`;
 }
 const srcBadgeOf = p => sourceBadge(sourceMeta(srcOfPosting(p.posting_number, p), p.posting_number));
-function BUCKETS() { return dayBuckets(ORDERS.map((p, i) => [p, i]), DELIV, todayIso()); }
+function BUCKETS(items = ORDERS.map((p, i) => [p, i])) { return dayBuckets(items, DELIV, todayIso()); }
 
+// Счётчики каждого фильтра учитывают соседний фильтр, но оставляют выбор других вариантов.
+function orderFilters(scope) {
+  const stores = scope.filter(cfPass);
+  const rows = scope.filter(srcPass).map(([p]) => DELIV[p.posting_number]);
+  return srcBar(stores) + courierBar("oz", rows) +
+    (FIND || CF !== "all" || SF !== "all" || (OTAB === "archive" && ARCH.preset !== "7") ? resetFilterButton("oz") : "");
+}
+function clearOrderSearch() {
+  FIND = ""; $("find").value = ""; $("searchBox").hidden = true;
+  $("searchBtn").setAttribute("aria-expanded", "false");
+}
 function drawOrders(anim) {
-  const b = BUCKETS();
-  const nAhead = Object.values(b.upcoming).reduce((s, l) => s + l.length, 0);
-  const counts = {today: b.today.work.length + b.today.done.length + retLists().active.length, fresh: b.fresh.send.length + b.fresh.nodate.length, ahead: nAhead, archive: 0, fbs: b.fbs};
-  if (OTAB === "fbs" && !b.fbs) OTAB = "today";
+  CF = ADMIN() ? validCourierFilter(CF) : "all";
+  if (!ADMIN() || !SOURCE_FILTERS.includes(SF)) SF = "all";
+  const matches = orderMatcher(FIND);
+  const items = ORDERS.map((p, i) => [p, i]).filter(([p]) => !FIND || (!isFbs(p) && matches(DELIV[p.posting_number] || {}, p)));
+  const b = BUCKETS(items);
+  if (OTAB === "fbs" && !b.fbs && !FIND) OTAB = "today";
   if (!OTABS[OTAB] && OTAB !== "fbs") OTAB = "today";
+  const globalSearch = !!FIND && (searchAllDates || OTAB === "fbs");
+  // Возврат хранится только в таблице доставок. У него нет индекса в ORDERS.
+  const returns = retLists().all.filter(r => !FIND || matches(r)).map(r =>
+    [{posting_number: r.posting, _source: srcOfPosting(returnOf(r).of)}, null]);
+  const groups = {
+    today: [...b.today.work, ...b.today.done, ...b.today.cancel, ...returns],
+    fresh: [...b.fresh.send, ...b.fresh.nodate],
+    ahead: Object.values(b.upcoming).flat(),
+    archive: archiveRange(b.archive, ...archivePeriod())
+  };
+  const scope = globalSearch ? items.concat(returns) : groups[OTAB];
   document.body.dataset.tab = FIND ? "search" : OTAB;
-  $("otabs").innerHTML = Object.entries(OTABS).map(([k, v]) => {
-    const cnt = counts[k] || 0, hot = k === "fresh" && b.fresh.send.length;
-    return `<button type="button" role="tab" data-otab="${k}" aria-selected="${OTAB === k && !FIND}" class="${hot ? "hot" : ""}">${v}${cnt ? `<em>${cnt}</em>` : ""}</button>`;
+  $("otabs").innerHTML = (FIND ? `<button type="button" role="tab" data-all-dates aria-selected="${!!globalSearch}">Все даты</button>` : "") +
+    Object.entries(OTABS).map(([k, v]) => {
+    const cnt = groups[k].filter(okPass).length, hot = k === "fresh" && b.fresh.send.some(okPass);
+    return `<button type="button" role="tab" data-otab="${k}" aria-selected="${OTAB === k && !globalSearch}" class="${hot ? "hot" : ""}">${v}${cnt ? `<em>${cnt}</em>` : ""}</button>`;
   }).join("");
-  document.querySelectorAll("[data-badge]").forEach(x => { x.hidden = !b.fresh.send.length; x.textContent = b.fresh.send.length || ""; });
+  if (!FIND) document.querySelectorAll("[data-badge]").forEach(x => { x.hidden = !b.fresh.send.length; x.textContent = b.fresh.send.length || ""; });
 
   drawOwnerDash(b);
   drawOwnerMap();
   drawCourier();
   const box = $("orders");
   box.classList.toggle("anim", !!anim && !REDUCED());
-  if (FIND) { box.innerHTML = searchHtml(); return; }
+  const filters = ADMIN() && (globalSearch || OTAB !== "fbs") ? orderFilters(scope) : "";
+  if (globalSearch) {
+    box.innerHTML = filters + searchHtml(scope.filter(okPass));
+    selPaint(); return;
+  }
   if (OTAB === "fbs") { box.innerHTML = `<button type="button" class="m-btn ghost o-back" data-otab="fresh">${ic("back")}К новым заказам</button><div class="m-fbs">${fbsBoardHtml(ORDERS, {deliv: DELIV, local: loadFbsState(fbsStore()), pending: FBS_PENDING_CB})}</div>`; return; }
   let n = 0;
-  const cards = list => `<div class="o-cards">${list.filter(okPass).map(([p, i, o]) => orderCard(p, i, n++, o)).join("")}</div>`;
+  const cards = list => `<div class="o-cards">${list.map(([p, i, o]) => orderCard(p, i, n++, o)).join("")}</div>`;
   const sec = (cls, icon, title, list, extra = "", sub = "") => (list = list.filter(okPass)).length ? `<section class="o-sec ${cls}"><h2 class="o-sh">${ic(icon, "s")}<span>${title}</span><em>${list.length}</em>${sub ? `<small>${sub}</small>` : ""}</h2>${extra}${cards(list)}</section>` : "";
   const empty = (icon, t, s) => `<div class="m-empty"><div class="m-empty-ic">${ic(icon)}</div><b>${t}</b><p>${s}</p></div>`;
+  const filtered = !!FIND || CF !== "all" || SF !== "all";
+  const noResults = empty("search", "Нет подходящих заказов", "Измените фильтры или выберите другую вкладку.");
   let html = "";
   if (OTAB === "today") {
     const work = b.today.work.slice().sort(compareWork);
-    const trSec = typeof transferSection === "function" ? transferSection("oz") : "";
-    html = trSec + retSection() + sec("s-work", "truck", "В работе", work)
+    const cancel = b.today.cancel.filter(okPass);
+    const trSec = typeof transferSection === "function" ? transferSection("oz", r =>
+      okPass([{posting_number: r.posting}]) && (!FIND || matches(r))) : "";
+    html = trSec + retSection(returns.filter(okPass).map(([p]) => DELIV[p.posting_number])) + sec("s-work", "truck", "В работе", work)
       + sec("s-done", "checkc", "Доставлено сегодня", b.today.done.sort(([, , a], [, , c]) => String(c.day).localeCompare(String(a.day))))
-      + (b.today.cancel.length ? `<details class="o-sec s-cancel"${SHOW_CANCEL ? " open" : ""}><summary class="o-sh">${ic("x", "s")}<span>Отменено сегодня</span><em>${b.today.cancel.length}</em>${ic("chev", "s m-chev")}</summary>${cards(b.today.cancel)}</details>` : "");
-    if (!work.length && !b.today.done.length && !b.today.cancel.length && !retLists().all.length)
-      html = empty("cal", "На сегодня заказов нет", b.fresh.send.length ? "Новые заказы ждут отправки во вкладке «Новые»." : "Когда поставите дату «сегодня», заказ появится здесь.");
+      + (cancel.length ? `<details class="o-sec s-cancel"${SHOW_CANCEL ? " open" : ""}><summary class="o-sh">${ic("x", "s")}<span>Отменено сегодня</span><em>${cancel.length}</em>${ic("chev", "s m-chev")}</summary>${cards(cancel)}</details>` : "");
+    if (!html) html = filtered ? noResults : empty("cal", "На сегодня заказов нет", b.fresh.send.length ? "Новые заказы ждут отправки во вкладке «Новые»." : "Когда поставите дату «сегодня», заказ появится здесь.");
   } else if (OTAB === "fresh") {
     html = sec("s-send", "send", "Нужно отправить курьеру", b.fresh.send.sort(([a], [c]) => new Date(c.in_process_at) - new Date(a.in_process_at)), "", "нужен ЦБ")
       + sec("s-nodate", "cal", manyCouriers() ? "У курьеров без даты" : "У курьера без даты", b.fresh.nodate, "", "поставьте дату");
-    if (!html) html = empty("checkc", "Всё разобрано", "Новых заказов и заказов без даты нет.");
+    if (!html) html = filtered ? noResults : empty("checkc", "Всё разобрано", "Новых заказов и заказов без даты нет.");
     if (b.fbs) html += fbsLink(b.fbs);
   } else if (OTAB === "ahead") {
     html = Object.keys(b.upcoming).sort().map(day => sec("s-day", "cal", dayTitle(day), b.upcoming[day])).join("");
-    if (!html) html = empty("cal", "Впереди пусто", "Здесь будут заказы с датой доставки на завтра и позже.");
+    if (!html) html = filtered ? noResults : empty("cal", "Впереди пусто", "Здесь будут заказы с датой доставки на завтра и позже.");
   } else if (OTAB === "archive") {
-    const [from, to] = archivePeriod();
-    const list = archiveRange(b.archive, from, to), done = list.filter(x => x[2].kind === "done"), cancel = list.filter(x => x[2].kind !== "done");
+    const list = groups.archive.filter(okPass), done = list.filter(x => x[2].kind === "done"), cancel = list.filter(x => x[2].kind !== "done");
     const s = sumMoney(done, DELIV, PRICES, ozPayCache());
     const chips = [["1", "Вчера"], ["7", "7 дней"], ["30", "30 дней"], ["all", "Всё"]].map(([k, v]) => `<button type="button" data-arch="${k}" aria-pressed="${ARCH.preset === k}">${v}</button>`).join("");
     html = `<div class="o-arch"><div class="o-seg">${chips}</div><label class="o-date">${ic("cal", "s")}<input type="date" id="archDay" value="${ARCH.preset === "day" ? ARCH.from : ""}" max="${addDaysIso(todayIso(), -1)}" aria-label="Выбрать день"></label></div>
@@ -1027,24 +1060,18 @@ function drawOrders(anim) {
     done.forEach(x => (byDay[x[2].day] = byDay[x[2].day] || []).push(x));
     html += Object.keys(byDay).sort().reverse().map(day => sec("s-done", "checkc", dayTitle(day), byDay[day])).join("")
       + (cancel.length ? `<details class="o-sec s-cancel"><summary class="o-sh">${ic("x", "s")}<span>Отменено за период</span><em>${cancel.length}</em>${ic("chev", "s m-chev")}</summary>${cards(cancel)}</details>` : "");
-    if (!list.length) html += empty("orders", "За этот период пусто", "Выберите другой период или день.");
+    if (!list.length) html += filtered ? noResults : empty("orders", "За этот период пусто", "Выберите другой период или день.");
   }
-  if (CF !== "all" && !/o-card/.test(html) && OTAB !== "archive") html += empty("user", `У ${courierGen(courierName0(CF))} здесь пусто`, "Выберите «Все» или другого курьера.");
-  if (SF !== "all" && SOURCES[SF] && !/o-card/.test(html) && OTAB !== "archive") html += empty("orders", `${SOURCES[SF].label}: здесь пусто`, "Выберите «Все» или другой магазин.");
-  box.innerHTML = (ADMIN() ? srcBar() + courierBar("oz") : "") + html;
+  box.innerHTML = filters + html;
   selPaint();
 }
 
 const fbsLink = n => `<button type="button" class="o-fbs" data-otab="fbs">${ic("box", "s")}<span><b>FBS склад · ${n}</b><small>Отгружает Ozon со склада, курьеру не уходят</small></span>${ic("chev", "s")}</button>`;
-function searchHtml() {
+function searchHtml(hits) {
   const q = FIND;
-  const hits = ORDERS.map((p, i) => [p, i]).filter(([p]) => {
-    if (isFbs(p)) return false;
-    const d = DELIV[p.posting_number], a = p.customer?.address || {};
-    return [p.posting_number, p.order_number, d?.cb, d?.address, d?.phone, p.customer?.name, a.address_tail, a.city].join(" ").toLowerCase().includes(q);
-  }).map(([p, i]) => [p, i, orderDay(p, DELIV[p.posting_number])]).slice(0, 40);
-  if (!hits.length) return `<div class="m-empty"><div class="m-empty-ic">${ic("search")}</div><b>Ничего не нашли</b><p>По запросу «${e(q)}» заказов нет. Проверьте номер ЦБ, адрес или отправление.</p></div>`;
-  return `<section class="o-sec"><h2 class="o-sh">${ic("search", "s")}<span>Найдено</span><em>${hits.length}</em></h2><div class="o-cards">${hits.map(([p, i, o], n) => orderCard(p, i, n, o)).join("")}</div></section>`;
+  const more = hits.length > searchLimit ? `<button type="button" class="m-btn ghost" data-more-hits>Показать ещё ${Math.min(40, hits.length - searchLimit)}</button>` : "";
+  if (!hits.length) return `<div class="m-empty"><div class="m-empty-ic">${ic("search")}</div><b>Ничего не нашли</b><p>По запросу «${e(q)}» заказов нет. Проверьте запрос и выбранные фильтры.</p></div>`;
+  return `<section class="o-sec"><h2 class="o-sh">${ic("search", "s")}<span>Найдено</span><em>${hits.length}</em></h2><div class="o-cards">${hits.slice(0, searchLimit).map(([p, i], n) => i == null ? retCardM(DELIV[p.posting_number]) : orderCard(p, i, n, orderDay(p, DELIV[p.posting_number]))).join("")}</div>${more}</section>`;
 }
 
 // Сводка дня: прогресс доставок, товар, оплата курьеру и прибыль за сегодня
@@ -1180,8 +1207,8 @@ function orderCard(p, i, n = 0, o) {
   const act = dateAction + primaryActions(p, i);
   return `<article class="o-card st-${st.cat}${o.late ? " late" : ""}" data-card="${i}" tabindex="0" aria-haspopup="dialog" style="--i:${Math.min(n, 10)}">
     ${cardHeader(when, d && !d.date, statusPill(p, o), address, meta)}
-    <div class="o-meta"><span>${ic("box", "s")}${e(load)}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}</div>
-    ${cargo.check ? '<span class="cargo-warn">Уточните количество в составе заказа</span>' : ""}
+    <div class="o-meta"><span>${ic("box", "s")}${e(load)}</span>${unload && unload !== "Нет" ? `<span>${ic("lift", "s")}${e(unload)}</span>` : ""}
+      ${cargo.check ? '<span class="cargo-warn">Уточните количество в составе заказа</span>' : ""}</div>
     ${moneyRow(m, st.cat)}
     ${cardFooter(d ? docMark(p.posting_number) : "", act)}
   </article>`;
@@ -1405,13 +1432,12 @@ function retCardM(r) {
     ${acts ? `<div class="o-act rt-act">${acts}</div>` : ""}
   </article>`;
 }
-function retSection() {
-  const {all, active} = retLists();
+function retSection(all) {
   if (!all.length) return "";
-  return `<section class="o-sec s-ret"><h2 class="o-sh">${ic("ret", "s")}<span>Возвраты · забрать у клиента</span><em>${active.length || all.length}</em></h2><div class="o-cards">${all.map(retCardM).join("")}</div></section>`;
+  return `<section class="o-sec s-ret"><h2 class="o-sh">${ic("ret", "s")}<span>Возвраты · забрать у клиента</span><em>${all.length}</em></h2><div class="o-cards">${all.map(retCardM).join("")}</div></section>`;
 }
 function showReturn(posting) {
-  closeSheet(); FIND = ""; OTAB = "today";
+  closeSheet(); clearOrderSearch(); OTAB = "today";
   if (document.body.dataset.view !== "orders" && typeof setView === "function") setView("orders");
   drawOrders();
   setTimeout(() => { const el = document.getElementById("ret-" + posting); if (el) { el.scrollIntoView({block: "center", behavior: REDUCED() ? "auto" : "smooth"}); el.classList.add("rt-hl"); setTimeout(() => el.classList.remove("rt-hl"), 1800); } }, 80);
@@ -2090,10 +2116,21 @@ $("app").addEventListener("click", ev => {
     openEditCbModal(cbBtn.dataset.editCb, cbBtn.dataset.curCb);
     return;
   }
+  if (ev.target.closest('[data-clear-filters="oz"]')) {
+    CF = SF = "all"; store.set("src_filter", SF);
+    if (OTAB === "archive") ARCH.preset = "7";
+    clearOrderSearch(); drawOrders(true); return;
+  }
+  if (ev.target.closest("[data-more-hits]")) { searchLimit += 40; drawOrders(); return; }
+  if (ev.target.closest("[data-all-dates]")) { searchAllDates = true; drawOrders(true); return; }
   const sfb = ev.target.closest("[data-sf]");
   if (sfb) { SF = sfb.dataset.sf; store.set("src_filter", SF); drawOrders(true); return; }
   const t = ev.target.closest("[data-otab]");
-  if (t) { OTAB = t.dataset.otab; if (FIND || !$("searchBox").hidden) { FIND = ""; $("find").value = ""; $("searchBox").hidden = true; $("searchBtn").setAttribute("aria-expanded", "false"); } drawOrders(true); scrollTo({top: 0}); return; }
+  if (t) {
+    OTAB = t.dataset.otab; searchAllDates = false;
+    if (!FIND || OTAB === "fbs") clearOrderSearch();
+    drawOrders(true); scrollTo({top: 0}); return;
+  }
   const focus = ev.target.closest("[data-focus]");
   if (focus) { OTAB = focus.dataset.focus; drawOrders(true); if (OTAB !== "today") scrollTo({top: 0, behavior: REDUCED() ? "auto" : "smooth"}); else document.querySelector(".o-sec")?.scrollIntoView({block: "start", behavior: REDUCED() ? "auto" : "smooth"}); return; }
   const dateButton = ev.target.closest("[data-quick-date]");

@@ -71,8 +71,9 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
     assert.match(idx, /fr\.age/);
     assert.match(cs, /geoFresh\(latest, Date\.now\(\)\)/);
     assert.match(cs, /courierActivity\(/);
-    // счётчики GPT остаются
-    assert.match(cs, /В работе у курьеров · все даты/);
+    // Счётчики соответствуют выбранной вкладке.
+    assert.match(cs, /aria-label="Курьер"/);
+    assert.ok(cs.includes('Все<em>${rows.length}</em>'));
     assert.match(idx, /Остановки у \$\{who\}: сегодня/);
     assert.match(read("config.js"), /delivery_default: "Стандартная доставка"/);
     const css = read("manager.css");
@@ -186,10 +187,10 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
 
   // ---------- кеш ----------
   await t("кеш: sw.js v65 и ?v= у изменённых файлов", () => {
-    assert.match(read("sw.js"), /SW_VERSION = "v65-/);
+    assert.match(read("sw.js"), /SW_VERSION = "v66-/);
     assert.match(read("sw.js"), /config\.js\?v=55/);
     const idx = read("index.html"), cr = read("courier.html");
-    for (const s of ["config.js?v=55", "style.css?v=57", "manager.css?v=18", "dealers.js?v=13", "couriers.js?v=7"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=55", "style.css?v=57", "manager.css?v=19", "dealers.js?v=14", "couriers.js?v=8"]) assert.ok(idx.includes(s), s);
     for (const s of ["config.js?v=55", "style.css?v=57"]) assert.ok(cr.includes(s), s);
   });
   await t("метки курьеров на карте: «Имя · N мин назад», без времени и «в пути»", () => {

@@ -572,7 +572,6 @@ background:conic-gradient(var(--green) calc(var(--p) * 360deg),var(--soft) 0);tr
 .o-sh small{margin-left:auto;font-size:12px;color:var(--mut);font-weight:600}
 .s-done>.o-sh>.ic:first-child{background:var(--green-bg);color:var(--green)}
 .s-cancel>.o-sh>.ic:first-child{background:var(--red-bg);color:var(--red)}
-.s-send>.o-sh>.ic:first-child,.s-nodate>.o-sh>.ic:first-child{background:var(--amber-bg);color:var(--amber)}
 details.o-sec>summary{cursor:pointer}
 details.o-sec>summary .m-chev{margin-left:auto;transition:transform .2s}
 details.o-sec[open]>summary .m-chev{transform:rotate(90deg)}
@@ -1277,3 +1276,33 @@ body.sel-mode .order-links{display:none}
 }
 .d-kpi span{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
 .d-kpi b{align-self:end}
+
+/* Заголовок и карточки начинаются на одной вертикали. */
+.mgr .o-sec>h2.o-sh{margin:0 0 12px;flex-wrap:wrap;row-gap:4px}
+.mgr :is(.s-send,.s-nodate)>.o-sh>.ic:first-child{display:none}
+.mgr :is(.s-send,.s-nodate)>.o-sh em{display:inline-grid;place-items:center;min-width:23px;padding:2px 6px;
+  border-radius:8px;background:var(--amber-bg);color:var(--amber);font-variant-numeric:tabular-nums}
+.mgr .c-bar .c-fchips{flex-wrap:wrap;overflow:visible}
+.mgr .c-bar .c-fchips button{max-width:100%;height:auto;overflow-wrap:anywhere}
+.mgr .filter-clear{margin:0 0 14px;color:var(--acc)}
+.mgr #otabs button{flex:1 0 auto}
+.mgr #dFilters{flex-wrap:wrap;overflow:visible;margin:0;padding:0;gap:6px}
+.mgr #dFilters button{flex:1 0 auto;padding-inline:10px}
+.mgr [data-more-hits]{width:100%;margin-top:12px}
+@media(max-width:480px){
+  .mgr :is(.s-send,.s-nodate)>.o-sh small{flex-basis:100%}
+  .mgr .c-bar[data-courier-scope]{position:relative}
+  .mgr .c-bar[data-courier-scope] .m-hint{min-height:28px;align-items:center}
+  .mgr .c-bar[data-courier-scope] .c-selbtn{position:absolute;top:4px;right:0}
+  .mgr #otabs{flex-wrap:wrap}
+  .mgr #otabs button{flex-basis:45%}
+  .mgr #dFilters button{font-size:13px;gap:4px;padding-inline:8px}
+  .mgr #otabs:has([data-all-dates]) button{flex:1 0 29%}
+}
+/* У соседних заказов согласуем высоты строк без обрезки адресов и подсказок. */
+@supports(grid-template-rows:subgrid){
+  .mgr :is(.s-send,.s-nodate) .o-card[data-card]{
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;grid-row:span 6}
+  .mgr :is(.s-send,.s-nodate) .order-footer{margin-top:0;align-content:end}
+  .mgr :is(.s-send,.s-nodate) .order-footer:has(.o-act){grid-template-rows:1fr auto}
+}
