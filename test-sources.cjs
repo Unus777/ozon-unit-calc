@@ -473,12 +473,12 @@ t("config.js: sourceMeta, sourceBadge, deliveryComment с src и eac_required", 
     assert.strictEqual(tag({posting: "1-1-1"}), '<span class="src oz">Алмалы Ozon</span>');
     assert.strictEqual(tag({posting: "DL-0001"}), '<span class="src dl">Дилер</span>');
   });
-  t("кеш: sw.js v66-order-filters и новые ?v=", () => {
+  t("кеш: sw.js v67-courier-filters и новые ?v=", () => {
     const sw = read("sw.js");
-    assert.match(sw, /SW_VERSION = "v66-order-filters"/);
-    assert.match(sw, /config\.js\?v=55/);
-    for (const s of ["config.js?v=55", "style.css?v=57", "manager.css?v=19"]) assert.ok(idx.includes(s), s);
-    for (const s of ["config.js?v=55", "style.css?v=57"]) assert.ok(cr.includes(s), s);
+    assert.match(sw, /SW_VERSION = "v67-courier-filters"/);
+    assert.match(sw, /config\.js\?v=56/);
+    for (const s of ["config.js?v=56", "style.css?v=58", "manager.css?v=19"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=56", "style.css?v=58"]) assert.ok(cr.includes(s), s);
   });
   console.log("test-sources: ok (" + n + " проверок)");
 })().catch(err => { console.error(err); process.exit(1); });

@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=57">
+<link rel="stylesheet" href="style.css?v=58">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -90,7 +90,23 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <div class="ms-body" id="mlist"></div>
 </section>
 </div>
-<div id="list"></div>
+<div id="driverOrders">
+  <section id="tripFilters" aria-label="Поиск и фильтры заказов" hidden>
+    <div class="tf-bar">
+      <label><span data-ico="search"></span><input id="tripFind" type="search" placeholder="ЦБ, адрес, телефон" aria-label="Найти заказ" autocomplete="off" enterkeyhint="search"></label>
+      <button type="button" id="tripToggle" class="ghost" aria-expanded="false" aria-controls="tripOptions">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></svg>
+        Фильтры<span id="tripQty" hidden></span>
+      </button>
+    </div>
+    <div id="tripOptions" hidden></div>
+    <div class="tf-info" id="tripSummary" hidden>
+      <span id="tripFound" role="status"></span>
+      <button type="button" class="text" id="tripClear" aria-label="Сбросить фильтры">Сбросить</button>
+    </div>
+  </section>
+  <div id="list"></div>
+</div>
 <div id="sheet" class="sheet" hidden><div class="sheet-bg" data-close></div><section class="sheet-panel" role="dialog" aria-modal="true" aria-label="Действия с заказом" id="sheetPanel"></section></div>
 <div id="modal-courier-done" class="modal-bg" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-c-title">
@@ -116,7 +132,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <button role="tab" aria-selected="false" data-tab="done"><span data-ico="checkc"></span>История</button>
 </div></nav>
 
-<script src="config.js?v=55"></script>
+<script src="config.js?v=56"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
@@ -253,14 +269,19 @@ function card(r, next, n) {
   const pinCls = r.status === "Согласован" || a ? "st-g" : "st-n";
   if (r.posting !== OPEN) {  // свёрнутая строка: нажатие раскрывает; звонок и маршрут — сразу
     const mark = n ? `<span class="n ${pinCls}">${n}</span>`
+      : r.status === "Отменён" ? `<span class="n cancelled">${ic("x", "s")}</span>`
       : done ? `<span class="n g">${ic("check", "s")}</span>`
       : a ? `<span class="n g">${ic("calcheck", "s")}</span>` : `<span class="n a">${ic("clock", "s")}</span>`;
     const {tel} = telOf(r);
     const acts = done ? "" : `<span class="crow-act">${tel ? `<a class="crow-btn" href="${e(tel)}" aria-label="Позвонить клиенту">${ic("phone")}</a>` : ""}${docOfRow(r) ? `<button type="button" class="crow-btn crow-doc" data-doc="${e(r.posting)}" aria-label="Открыть накладную">${ic("note")}</button>` : ""}<a class="crow-btn" href="${e(yandexMaps(r))}" data-route="${e(r.posting)}" target="_blank" rel="noopener" aria-label="Маршрут">${ic("nav")}</a></span>`;
-    return `<div class="crow${r.posting === FOCUS ? " hl" : ""}" data-row="${e(r.posting)}">${mark}` +
-      `<button type="button" class="crow-hit" data-row="${e(r.posting)}"><span class="crow-main"><b>${e(r.address || r.cb)}</b>` +
-      `<span class="mut">${srcTag(r)}${e(r.cb)} · ${e(done ? r.status : whenText(r))} · ${e(cargo.summary)}${done ? "" : cashBlock(r, true)}</span></span>` +
-      `<span class="crow-pay num">${rub(r.pay)}</span></button>${acts}</div>`;
+    const when = done ? [r.status, deliveryStamp(r)].filter(Boolean).join(" · ") : whenText(r);
+    return `<div class="crow${r.posting === FOCUS ? " hl" : ""}" data-row="${e(r.posting)}">
+      <button type="button" class="crow-hit" data-row="${e(r.posting)}">
+        ${mark}<span class="crow-when">${e(when)}</span><span class="crow-pay num">${rub(r.pay)}</span>
+        <b class="crow-addr">${e(r.address || "Адрес уточняется")}</b>
+        <span class="crow-info">${srcTag(r)}<span>${e(r.cb || r.posting)}</span>${done ? "" : cashBlock(r, true)}</span>
+        <span class="crow-cargo">${e(cargo.summary)}</span>
+      </button>${acts}</div>`;
   }
   const info = deliveryDetails(r.comment), {tel} = telOf(r);
   let foreman = "";
@@ -492,18 +513,114 @@ function routeRows(list) {
   return (pts.length ? routeOrder(pts, ME) : []).map(p => p.r).concat(rest);
 }
 function doneTodayRows() {
-  const day = todayStr().slice(0, 5);
-  return ROWS.filter(r => !isPpz(r) && r.status === "Доставлен" && String(r.delivered_at || "").includes(day));
+  const day = todayStr();
+  return ROWS.filter(r => !isPpz(r) && r.status === "Доставлен" && deliveryStamp(r) === day);
+}
+
+// В старых строках время вручения иногда записано без года.
+function deliveryStamp(r) {
+  const m = /\b(\d\d\.\d\d)(?:\.(\d{4}))?\b/.exec(r.delivered_at || "");
+  return m ? m[1] + "." + (m[2] || todayStr().slice(-4)) : "";
+}
+
+const tripFilter = {day: "", state: "", source: "", kind: ""};
+function resetTripFilters() {
+  for (const key of Object.keys(tripFilter)) tripFilter[key] = "";
+  $("tripFind").value = "";
+}
+
+// Сначала считаем маршрут целиком. Фильтры меняют только видимые карточки.
+function tripGroups(tab) {
+  const history = tab === "done";
+  const days = history ? {today:"Сегодня", past:"Раньше", none:"Без даты"}
+    : {today:"Сегодня", tomorrow:"Завтра", none:"Без даты", past:"Просрочены", later:"С послезавтра"};
+  const states = history ? {done:"Доставлены", cancel:"Отменены"}
+    : {new:"Не приняты", wait:"Не согласованы", agreed:"Согласованы", moving:"В пути", here:"На месте"};
+  if (tab === "today") states.done = "Сданы сегодня";
+  return {
+    day: [history ? "Дата заказа" : "Дата доставки", days],
+    state: ["Статус", states],
+    source: ["Магазин", Object.fromEntries(Object.entries(SOURCES).map(([id, src]) => [id, src.label]))],
+    kind: ["Особенности", {cash:"Наличные", ret:"Возвраты"}]
+  };
+}
+function tripSelection(scope, tab, query, filter) {
+  const groups = tripGroups(tab);
+  const day = toIso(todayStr());
+  const tomorrow = new Date(day + "T12:00:00Z");
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  const tomorrowIso = tomorrow.toISOString().slice(0, 10);
+  const matches = orderMatcher(query);
+  const found = [];
+  for (const r of scope) {
+    if (query && !matches(r)) continue;
+    const done = isDoneRow(r);
+    const date = toIso(done ? deliveryStamp(r) || r.date : r.date);
+    const when = !date ? "none" : date === day ? "today" : date < day ? "past" : date === tomorrowIso ? "tomorrow" : "later";
+    const state = [];
+    if (done) state.push(r.status === "Доставлен" ? "done" : "cancel");
+    else {
+      const notes = courierNotes(r.courier_comment);
+      if (!isAccepted(r)) state.push("new");
+      state.push(agreementOf(r) || r.status === "Согласован" ? "agreed" : "wait");
+      if (notes.onsite) state.push("here");
+      else if (notes.enroute) state.push("moving");
+    }
+    const source = isDealerRow(r) ? "dealer" : sourceId(r.source, r.posting, r.comment);
+    const kind = [dealerCash(r) && "cash", isReturnRow(r) && "ret"].filter(Boolean);
+    found.push({row:r, day:[when], state, source:[source], kind});
+  }
+  const keys = Object.keys(groups);
+  const pass = (item, except) => keys.every(k => k === except || !filter[k] || item[k].includes(filter[k]));
+  const facets = keys.map(key => {
+    const [label, choices] = groups[key];
+    const base = found.filter(item => pass(item, key));
+    const options = Object.entries(choices).map(([value, title]) =>
+      ({value, title, count:base.filter(item => item[key].includes(value)).length}));
+    return {key, label, options};
+  });
+  return {facets, visible:new Set(found.filter(item => pass(item)).map(item => item.row))};
+}
+
+function filterTrips(scope) {
+  const query = $("tripFind").value.trim();
+  const panel = $("tripOptions");
+  $("tripFilters").hidden = false;
+  if (panel.hidden && !Object.values(tripFilter).some(Boolean)) {
+    // При закрытой панели не разбираем статусы и примечания каждой точки для счётчиков.
+    const matches = orderMatcher(query);
+    const visible = new Set(query ? scope.filter(r => matches(r)) : scope);
+    $("tripQty").hidden = true;
+    $("tripSummary").hidden = !query;
+    $("tripFound").textContent = `Показано ${visible.size} из ${scope.length}`;
+    return {visible, filtered:!!query};
+  }
+  const {facets, visible} = tripSelection(scope, TAB, query, tripFilter);
+  const chosen = facets.flatMap(({key, options}) => options.filter(o => o.value === tripFilter[key]).map(o => o.title));
+  const filtered = !!query || !!chosen.length;
+  $("tripQty").hidden = !chosen.length;
+  $("tripQty").textContent = chosen.length;
+  $("tripSummary").hidden = !filtered;
+  $("tripFound").textContent = [`Показано ${visible.size} из ${scope.length}`, ...($("tripOptions").hidden ? chosen : [])].join(" · ");
+  if (!panel.hidden) {
+    const focused = panel.contains(document.activeElement) && document.activeElement.dataset;
+    panel.innerHTML = facets.map(({key, label, options}) =>
+      `<div role="group" aria-label="${label}"><b>${label}</b>${options.map(({value, title, count}) =>
+        `<button type="button" data-tf="${key}" data-choice="${value}" aria-pressed="${tripFilter[key] === value}">${e(title)}<span>${count}</span></button>`).join("")}</div>`).join("");
+    if (focused?.tf) panel.querySelector(`[data-tf="${focused.tf}"][data-choice="${focused.choice}"]`)?.focus({preventScroll:true});
+  }
+  return {visible, filtered};
 }
 
 function draw(anim) {
   $("mapbox").hidden = TAB !== "map";
-  $("list").hidden = TAB === "map";
+  $("driverOrders").hidden = TAB === "map";
   document.body.classList.toggle("maptab", TAB === "map");
   if (TAB === "map") { drawMap(); return; }
   const active = workRows();
   const work = routeRows(active);
-  const numOf = posting => { const i = work.findIndex(r => r.posting === posting); return i >= 0 ? i + 1 : 0; };
+  const positions = new Map(work.map((r, i) => [r.posting, i + 1]));
+  const render = r => card(r, r === work[0], positions.get(r.posting) || 0);
   $("subtitle").textContent = `${IS_ADMIN ? "режим владельца · " : ""}${plural(active.length, "заказ", "заказа", "заказов")} в работе`;
   const rep = deliveryReport(ROWS, PAYS);
   $("owed").innerHTML = "";
@@ -533,26 +650,37 @@ function draw(anim) {
     }
   }
 
-  const next = work[0];
-  let rows, later = [];
-  if (TAB === "done") rows = ROWS.filter(isDoneRow).reverse();
-  else if (TAB === "active") rows = work;
-  else {
-    rows = next ? [next, ...work.filter(r => r !== next && isTodayish(r))] : work.filter(isTodayish);
-    later = work.filter(r => r !== next && !isTodayish(r));
+  const scope = TAB === "done" ? ROWS.filter(r => !isPpz(r) && isDoneRow(r)).reverse()
+    : TAB === "today" ? work.concat(todayDone) : work;
+  const {visible, filtered} = filterTrips(scope);
+  const shown = scope.filter(r => visible.has(r));
+  // Сохраняем первую остановку маршрута, даже если её дату перенесли.
+  const inRoute = r => r === work[0] || isTodayish(r);
+  const rows = TAB === "today" ? work.filter(r => visible.has(r) && inRoute(r)) : shown;
+  const later = TAB === "today" ? work.filter(r => visible.has(r) && !inRoute(r)) : [];
+  const closed = TAB === "today" ? todayDone.filter(r => visible.has(r)) : [];
+  if (!shown.some(r => r.posting === OPEN)) {
+    const first = shown.find(r => r.posting === FOCUS) || rows[0] || later[0] || (filtered && closed[0]);
+    OPEN = (TAB !== "done" || filtered) && first ? first.posting : null;
   }
-  if (TAB !== "done" && !rows.some(r => r.posting === OPEN)) OPEN = (rows.find(r => r.posting === FOCUS) || (next && rows.some(r => r.posting === next.posting) ? next : rows[0]) || {}).posting || null;
   const head = TAB === "done" ? reportHtml(rep, Object.assign(IS_ADMIN ? {title: rep.left < 0 ? "Переплата курьеру" : "Курьеру осталось выплатить", leftLabel: ""} : {title: rep.left < 0 ? "Выплачено авансом" : "Вам должны", leftLabel: ""}, {paysError: PAYS_ERR})) : "";
-  const empty = `<div class="card empty">${ic("checkc")}${TAB === "done" ? "Пока нет доставленных" : TAB === "today" ? "На сегодня заказов нет — смотрите вкладку «Все»" : "Заказов в работе нет"}</div>`;
-  const listHtml = rows.length ? rows.map((r, i) => (TAB !== "done" && i === 1 ? '<div class="sec"><b>Дальше</b></div>' : "") + card(r, TAB !== "done" && i === 0, numOf(r.posting))).join("") : (TAB === "today" && later.length ? "" : empty);
-  const laterHtml = TAB === "today" && later.length ? '<div class="sec"><b>Позже</b></div>' + later.map(r => card(r, false, numOf(r.posting))).join("") : "";
-  const doneHtml = TAB === "today" && todayDone.length ? `<div class="sec"><b>Сдано сегодня</b><span>${rub(earnedToday)}</span></div>` + todayDone.map(r => card(r, false, 0)).join("") : "";
+  const section = (label, group, amount = "") => group.length ?
+    `<div class="sec"><b>${label}<em>${group.length}</em></b>${amount ? `<span>${amount}</span>` : ""}</div>${group.map(render).join("")}` : "";
+  const empty = filtered ? "Нет подходящих заказов" : TAB === "done" ? "История пока пуста" :
+    TAB === "today" ? "На сегодня заказов нет" : "Заказов в работе нет";
+  const listHtml = !shown.length ? `<div class="card empty">${ic(filtered ? "search" : "checkc")}${empty}</div>` :
+    TAB === "done" ? rows.map(render).join("") :
+    (rows.length ? render(rows[0]) + section("Дальше", rows.slice(1)) : "") +
+    section("Позже", later) + section("Сдано сегодня", closed, rub(closed.reduce((s, r) => s + payOf(r), 0)));
   $("list").classList.toggle("anim", !!anim);
   const expanded = $("list").querySelector("details.cargo[open]")?.closest("[data-posting]")?.dataset.posting;
-  $("list").innerHTML = head + listHtml + laterHtml + doneHtml;
+  // Общий отчёт по выплатам всегда охватывает всю историю.
+  $("list").innerHTML = filtered && head
+    ? listHtml + '<div class="sec"><b>Выплаты за всё время</b></div>' + head
+    : head + listHtml;
   const cargo = $("list").querySelector("details.cargo");
   if (expanded && cargo?.closest("[data-posting]")?.dataset.posting === expanded) cargo.open = true;
-  if (FOCUS) document.querySelector(".order.hl")?.scrollIntoView({block: "center"});
+  if (FOCUS && !filtered && OPEN === FOCUS) document.querySelector(".order.hl")?.scrollIntoView({block: "center"});
 }
 
 // ---------- карта доставок: MapLibre + векторные плитки OpenFreeMap (бесплатно, без ключа и без рекламы) ----------
@@ -987,6 +1115,7 @@ async function load() {
       splashHide();
     } else {
       if ($("driverHero").querySelector(".sk-hero")) $("driverHero").innerHTML = "";
+      $("tripFilters").hidden = true;
       $("list").innerHTML = `<div class="card err">${e(err.message)}</div>`;
       splashHide();
     }
@@ -1025,6 +1154,7 @@ function acceptOrder(posting) {  // «Принял»: в телефоне сра
   l[posting] = at;
   for (const k of Object.keys(l)) if (!ROWS.some(r => r.posting === k)) delete l[k];  // забываем закрытые заказы
   ackSet(l);
+  if (tripFilter.state === "new") tripFilter.state = "";
   OPEN = posting;
   heartbeat();
   return sendAck(posting, at);
@@ -1279,7 +1409,16 @@ $("app").addEventListener("click", ev => {
   const more = ev.target.closest("[data-mmore]");
   if (more) { openCSheet(more.dataset.mmore); return; }
   const row = ev.target.closest("[data-row]");
-  if (row && !ev.target.closest("a, [data-route]")) { OPEN = row.dataset.row; draw(); document.querySelector("#list .order.open")?.classList.add("pop"); return; }
+  if (row && !ev.target.closest("a, [data-route], [data-doc]")) {
+    OPEN = row.dataset.row;
+    draw();
+    const opened = Array.from($("list").querySelectorAll(".order.open")).find(el => el.dataset.posting === OPEN);
+    if (opened) {
+      opened.classList.add("pop");
+      opened.scrollIntoView({block:"nearest"});
+    }
+    return;
+  }
   if (ev.target.closest("[data-close]")) { closeCSheet(); return; }
   const ed = ev.target.closest("[data-edit], [data-cancel]");
   if (ed) { const f = ed.closest(".order").querySelector("[data-editform]"); f.hidden = !f.hidden; return; }
@@ -1296,10 +1435,31 @@ $("app").addEventListener("click", ev => {
 $("app").addEventListener("keydown", ev => {
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-card]")) { ev.preventDefault(); openCSheet(ev.target.dataset.posting); }
 });
+$("tripFind").addEventListener("input", () => draw());
+$("tripToggle").onclick = () => {
+  const panel = $("tripOptions");
+  panel.hidden = !panel.hidden;
+  $("tripToggle").setAttribute("aria-expanded", String(!panel.hidden));
+  draw();
+};
+$("tripOptions").onclick = ev => {
+  const btn = ev.target.closest("[data-tf]");
+  if (!btn) return;
+  const {tf, choice} = btn.dataset;
+  tripFilter[tf] = tripFilter[tf] === choice ? "" : choice;
+  draw();
+};
+$("tripClear").onclick = () => { resetTripFilters(); draw(); };
 document.querySelector(".tabs").onclick = ev => {
   const b = ev.target.closest("[data-tab]");
   if (!b) return;
   TAB = b.dataset.tab;
+  if (TAB !== "map") {
+    // Например, «Отменены» из истории не должно скрывать рабочие заказы.
+    for (const [key, [, choices]] of Object.entries(tripGroups(TAB))) {
+      if (!choices[tripFilter[key]]) tripFilter[key] = "";
+    }
+  }
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
   draw(true);
 };
