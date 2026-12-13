@@ -3,7 +3,7 @@
 // «Сейчас» · «Выплаты» · «Архив: кто что отвёз» · «Команда» (добавить, переименовать, отключить, новая ссылка).
 // Со старым скриптом таблицы всё работает как раньше: все строки — основного курьера, новые действия подсказывают обновить скрипт.
 const COURIER_PAGE = "https://unus777.github.io/ozon-unit-calc/courier.html";
-let CF = "all", SEL = null, CTAB = "now", PAY_CID = "", CADMIN = false, NEWLINK = null;
+let CF = "all", DL_CF = "all", SEL = null, CTAB = "now", PAY_CID = "", CADMIN = false, NEWLINK = null;
 let AA_ON = null;  // автораспределение новых заказов: true / false; null — старый скрипт без него
 const ARCHF = {cid: "", src: "", preset: "30", from: "", to: "", q: ""};
 
@@ -37,8 +37,8 @@ function cChip(r) {
   const c = cById(cidOf(r));
   return c ? `<span class="c-chip" style="--cc:${e(c.color)}"><i></i>${e(c.name)}</span>` : "";
 }
-function defaultCid() {
-  if (CF !== "all" && cById(CF) && cById(CF).active !== false) return CF;
+function defaultCid(filter = CF) {
+  if (filter !== "all" && cById(filter) && cById(filter).active !== false) return filter;
   const m = cById(mainCid());
   return m && m.active !== false ? m.id : (activeCouriers()[0] || {}).id || "";
 }
@@ -87,19 +87,45 @@ document.addEventListener("click", ev => {
 });
 
 // ---------- фильтр «чьи заказы» и режим выбора ----------
-function courierBar(scope) {
+// Один формат поиска для магазинов и дилеров. Номера сравниваем внутри поля,
+// чтобы конец ЦБ и начало отправления не образовали ложное совпадение.
+function orderMatcher(query) {
+  const clean = s => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, " ").trim();
+  const terms = clean(query).split(" ").filter(Boolean);
+  const compact = terms.join("");
+  const number = /^(?:уу)?цб\d+$|^\d+$/.test(compact);
+  const phoneKey = s => s.replace(/\D/g, "").replace(/^[78](?=\d{10}$)/, "");
+  return (r = {}, p = {}) => {
+    if (!terms.length) return !query.trim();
+    const a = p.customer?.address || {};
+    const ids = [r.cb, r.posting, p.posting_number, p.order_number].map(s => clean(s).replace(/ /g, ""));
+    const phones = [r.phone, p.customer?.phone].map(s => phoneKey(String(s || "")));
+    if (number && (ids.some(id => id.includes(compact)) || (/^\d+$/.test(compact) && phones.some(ph => ph.includes(phoneKey(compact)))))) return true;
+    const fields = [r.address, a.address_tail, a.city, p.customer?.name, r.courier,
+      deliveryDetails(r.comment).note, r.packs, ...(p.products || []).flatMap(x => [x.offer_id, x.name])];
+    if (number) return fields.some(field => clean(field).replace(/ /g, "").includes(compact));
+    const text = clean(fields.join(" "));
+    return terms.every(t => text.includes(t) || ids.some(id => id.includes(t)) || phones.some(ph => ph.includes(t)));
+  };
+}
+function validCourierFilter(id) {
+  return manyCouriers() && id !== "all" && cById(id) ? id : "all";
+}
+function courierBar(scope, rows) {
   if (!manyCouriers()) return "";
-  const rows = scope === "dl" ? DROWS : Object.values(DELIV || {}).filter(r => r && !isDealerRow(r));
-  const act = rows.filter(r => isLiveRow(r) && !fbsRow(r));
-  const n = id => act.filter(r => cidOf(r) === id).length;
-  if (CF !== "all" && !cById(CF)) CF = "all";
-  const chips = [`<button type="button" role="tab" data-cf="all" aria-selected="${CF === "all"}">Все</button>`]
-    .concat(courierList().filter(c => c.active !== false || n(c.id)).map(c => `<button type="button" role="tab" data-cf="${e(c.id)}" aria-selected="${CF === c.id}" style="--cc:${e(c.color)}"><i></i>${e(c.name)}<em>${n(c.id)}</em></button>`));
-  return `<div class="c-bar"><div><small class="m-hint">В работе у курьеров · все даты</small><div class="c-fchips" role="tablist" aria-label="Курьер">${chips.join("")}</div></div>` +
+  const selected = scope === "dl" ? DL_CF : CF;
+  const ids = rows.map(r => r && isAssigned(r) ? cidOf(r) : "");
+  const n = id => ids.filter(x => x === id).length;
+  const chips = [`<button type="button" role="tab" data-cf="all" aria-selected="${selected === "all"}">Все<em>${rows.length}</em></button>`]
+    .concat(courierList().filter(c => c.active !== false || selected === c.id || n(c.id)).map(c => `<button type="button" role="tab" data-cf="${e(c.id)}" aria-selected="${selected === c.id}" style="--cc:${e(c.color)}"><i></i>${e(c.name)}<em>${n(c.id)}</em></button>`));
+  return `<div class="c-bar" data-courier-scope="${scope}"><div><small class="m-hint">Курьер</small><div class="c-fchips" role="tablist" aria-label="Курьер">${chips.join("")}</div></div>` +
     `${canAssign() ? `<button type="button" class="m-btn ${SEL ? "tint" : "ghost"} sm c-selbtn" data-selmode aria-pressed="${!!SEL}">${ic("select", "s")}${SEL ? "Готово" : "Выбрать"}</button>` : ""}</div>`;
 }
-const cfPassRow = r => CF === "all" || (!!r && cidOf(r) === CF);
-const cfPass = ([p]) => CF === "all" || cfPassRow(DELIV[p.posting_number]);
+function resetFilterButton(scope) {
+  return `<button type="button" class="m-btn ghost sm filter-clear" data-clear-filters="${scope}">${ic("x", "s")}Сбросить фильтры</button>`;
+}
+const cfPassRow = (r, filter = CF) => filter === "all" || (!!r && isAssigned(r) && cidOf(r) === filter);
+const cfPass = ([p]) => cfPassRow(DELIV[p.posting_number]);
 function rowOf(posting) { return (typeof DELIV === "object" && DELIV && DELIV[posting]) || DROWS.find(x => x.posting === posting) || null; }
 function selKeyOf(card) {
   if (card.dataset.dcard) return card.dataset.dcard;
@@ -142,10 +168,18 @@ document.addEventListener("click", ev => {  // в режиме выбора та
 document.addEventListener("click", ev => {
   const t = ev.target.closest && ev.target.closest("[data-cf], [data-selmode], [data-selall], [data-selgo], [data-reassign], [data-ctab]");
   if (!t) return;
-  if (t.dataset.cf) { CF = t.dataset.cf; redrawLists(); return; }
+  if (t.dataset.cf) {
+    if (t.closest('[data-courier-scope="dl"]')) { DL_CF = t.dataset.cf; drawDealers(true); }
+    else { CF = t.dataset.cf; drawOrders(true); }
+    return;
+  }
   if (t.hasAttribute("data-selmode")) { SEL = SEL ? null : new Set(); redrawLists(); return; }
   if (t.hasAttribute("data-selall")) {
-    document.querySelectorAll(".o-card[data-card], .o-card[data-dcard]").forEach(card => { const k = selKeyOf(card); if (k && selable(k)) SEL.add(k); });
+    document.querySelectorAll(".o-card[data-card], .o-card[data-dcard]").forEach(card => {
+      if (!card.getClientRects().length) return;
+      const k = selKeyOf(card);
+      if (k && selable(k)) SEL.add(k);
+    });
     selPaint(); return;
   }
   if (t.hasAttribute("data-selgo")) { if (SEL && SEL.size) openAssignSheet([...SEL]); return; }
@@ -258,8 +292,8 @@ function transferCardHtml(r) {
     <div class="o-act rt-act">${passBtn}${rateBtn}<button type="button" class="m-btn ghost danger sm" data-tr-decline="${e(r.posting)}">${ic("x", "s")}Отклонить</button></div>
   </article>`;
 }
-function transferSection(scope = "all") {
-  const list = transferRequests(scope);
+function transferSection(scope = "all", include = () => true) {
+  const list = transferRequests(scope).filter(include);
   if (!list.length) return "";
   return `<section class="o-sec s-tr"><h2 class="o-sh">${ic("swap", "s")}<span>Запросы курьеров на передачу</span><em>${list.length}</em></h2><div class="o-cards">${list.map(transferCardHtml).join("")}</div></section>`;
 }

@@ -435,7 +435,7 @@ t("config.js: sourceMeta, sourceBadge, deliveryComment с src и eac_required", 
   });
   t("index.html: загрузка, фильтр «Магазин», бейджи, отправка курьеру с source и ЕАС", () => {
     for (const s of ['action: "remi_ozon_list"', 'action: "ym_orders"', 'action: "remi_ozon_proxy"', 'action: "ym_deliver"', "loadExtraSources(silent === true)",
-      'data-sf="${id}"', '["all", "Все"', "SOURCE_FILTERS.map", "srcBar() + courierBar(\"oz\")", "${srcBadgeOf(p)}", "eac_code: code",
+      'data-sf="${id}"', '["all", "Все"', "SOURCE_FILTERS.map", "srcBar(stores) + courierBar(\"oz\", rows)", "${srcBadgeOf(p)}", "eac_code: code",
       "source, warehouse_id", "src: courierInfo || source !== \"ozon_almaly\" ? source : \"\", eac_required", "ym_synced: true", "markDeliveredYm(posting, order)",
       "Код получения Яндекс Маркета (ЕАС)"]) assert.ok(idx.includes(s), s);
     assert.strictEqual((idx.match(/\$\{srcBadgeOf\(p\)\}/g) || []).length, 2, "бейдж на карточке и в шторке");
@@ -473,11 +473,11 @@ t("config.js: sourceMeta, sourceBadge, deliveryComment с src и eac_required", 
     assert.strictEqual(tag({posting: "1-1-1"}), '<span class="src oz">Алмалы Ozon</span>');
     assert.strictEqual(tag({posting: "DL-0001"}), '<span class="src dl">Дилер</span>');
   });
-  t("кеш: sw.js v65-delivery-cards и новые ?v=", () => {
+  t("кеш: sw.js v66-order-filters и новые ?v=", () => {
     const sw = read("sw.js");
-    assert.match(sw, /SW_VERSION = "v65-delivery-cards"/);
+    assert.match(sw, /SW_VERSION = "v66-order-filters"/);
     assert.match(sw, /config\.js\?v=55/);
-    for (const s of ["config.js?v=55", "style.css?v=57", "manager.css?v=18"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=55", "style.css?v=57", "manager.css?v=19"]) assert.ok(idx.includes(s), s);
     for (const s of ["config.js?v=55", "style.css?v=57"]) assert.ok(cr.includes(s), s);
   });
   console.log("test-sources: ok (" + n + " проверок)");

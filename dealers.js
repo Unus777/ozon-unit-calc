@@ -223,21 +223,25 @@ function drawDealers(anim) {
   }
   if (!DL_LOADED) return;
   $("dKpis").innerHTML = dlKpis();
-  const counts = Object.fromEntries(DL_FILTERS.map(([k, , f]) => [k, DROWS.filter(f).length]));
+  DL_CF = validCourierFilter(DL_CF);
+  const q = DL_FIND.trim(), matches = orderMatcher(q);
+  const found = q ? DROWS.filter(r => matches(r)) : DROWS;
+  const assigned = found.filter(r => cfPassRow(r, DL_CF));
+  const counts = Object.fromEntries(DL_FILTERS.map(([k, , f]) => [k, assigned.filter(f).length]));
   $("dFilters").innerHTML = DL_FILTERS.map(([k, label, , hot]) => `<button type="button" role="tab" aria-selected="${DL_FILTER === k}" data-dfilter="${k}" class="${hot && counts[k] ? hot === "red" ? "hot red" : "hot" : ""}">${label}<em>${counts[k]}</em></button>`).join("");
-  const q = DL_FIND.trim().toLowerCase().replace(/\s+/g, " ");
   const f = (DL_FILTERS.find(x => x[0] === DL_FILTER) || DL_FILTERS[0])[2];
-  let list = q ? DROWS.filter(r => [r.cb, r.posting, r.address, r.phone, r.courier, deliveryDetails(r.comment).note].join(" ").toLowerCase().includes(q)) : DROWS.filter(f);
-  list = dlSort(list.filter(cfPassRow), DL_FILTER === "history" && !q);
+  const scope = found.filter(f);
+  const list = dlSort(assigned.filter(f), DL_FILTER === "history");
+  const reset = q || DL_CF !== "all" || DL_FILTER !== "work" ? resetFilterButton("dl") : "";
   if (!DROWS.length) {
     box.innerHTML = `<div class="m-empty"><div class="m-empty-ic">${ic("store")}</div><b>Заказов дилеров пока нет</b><p>${DL_OLD ? "Скрипт таблицы ещё не обновлён — после установки Dealers.gs заказы подтянутся сами (каждые 5 минут)." : "Новые строки из таблицы дилеров появляются здесь в течение 5 минут."}</p>${DL_TABLE ? `<a class="m-btn ghost" href="${e(DL_TABLE)}" target="_blank" rel="noopener">${ic("link")}Открыть таблицу дилеров</a>` : ""}</div>`;
     return;
   }
-  const empty = `<div class="m-empty"><div class="m-empty-ic">${ic("checkc")}</div><b>${q ? "Ничего не нашли" : "Здесь пусто"}</b><p>${q ? "Проверьте ЦБ, адрес или телефон." : "Других заказов в этом фильтре нет."}</p></div>`;
+  const empty = `<div class="m-empty"><div class="m-empty-ic">${ic("checkc")}</div><b>${q ? "Ничего не нашли" : "Здесь пусто"}</b><p>${q ? "Проверьте запрос или выберите другую вкладку." : "Других заказов в этом фильтре нет."}</p></div>`;
   const warn = DL_LAST && DL_LAST.error === "edit" ? `<div class="m-banner d-warn" role="alert">${ic("alert")}<span><b>Скрипт не может писать в таблицу дилеров.</b> Импорт и отметки «доставил» встанут, пока владелец таблицы не даст аккаунту скрипта доступ «Редактор».</span></div>` : "";
   const ro = DL_LAST && DL_LAST.ro && !warn ? `<div class="m-banner d-ro" role="status">${ic("key")}<span><b>Таблица дилеров — только чтение.</b> Заказы подтягиваются, курьеров можно назначать. «Доставит/доставил» впишем в таблицу, когда у аккаунта скрипта появятся права редактора.</span></div>` : "";
-  const trSec = typeof transferSection === "function" ? transferSection("dl") : "";
-  box.innerHTML = warn + ro + trSec + courierBar("dl") + (list.length ? `<div class="o-cards${anim && !REDUCED() ? " d-anim" : ""}">${list.map(dlCard).join("")}</div>` : empty);
+  const trSec = typeof transferSection === "function" ? transferSection("dl", r => f(r) && cfPassRow(r, DL_CF) && (!q || matches(r))) : "";
+  box.innerHTML = warn + ro + courierBar("dl", scope) + reset + trSec + (list.length ? `<div class="o-cards${anim && !REDUCED() ? " d-anim" : ""}">${list.map(dlCard).join("")}</div>` : empty);
   const st = $("dSync");
   if (st) st.textContent = `${plural(DROWS.length, "заказ", "заказа", "заказов")} · обновлено ${new Date().toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"})}`;
   selPaint();
@@ -249,7 +253,7 @@ function openDealer(posting) {
   const d = dealerOf(r), st = dlState(r), cash = dealerCash(r), info = deliveryDetails(r.comment), [area, rest] = addrParts(r.address || "Адрес не указан");
   const tel = telHref(r.phone, r.ext);
   const want = courierList().find(c => c.name === fixCourierName(d.want) && c.active !== false);
-  const curId = isAssigned(r) ? cidOf(r) : "", sel = curId && (cById(curId) || {}).active !== false ? curId : want ? want.id : defaultCid();
+  const curId = isAssigned(r) ? cidOf(r) : "", sel = curId && (cById(curId) || {}).active !== false ? curId : want ? want.id : defaultCid(DL_CF);
   const live = dlActive(r);
   const qa = [
     tel ? `<a class="m-qa" href="${e(tel)}">${ic("phone")}<span>Клиенту</span></a>` : "",
@@ -580,7 +584,7 @@ function openNewDealerSheet() {
       <input name="date" type="date" value="${t0}" aria-label="Дата доставки"></div>
     <span class="slots">${DELIVERY_SLOTS.map(x => `<button type="button" data-slot="${x}" aria-pressed="false">${slotLabel(x)}</button>`).join("")}</span>
     <input name="time" placeholder="или своё время, например: до обеда" maxlength="100" aria-label="Время доставки"></div>
-  ${manyCouriers() ? `<div class="d-f"><span>Кому передать</span><div data-dcpick>${courierPicker(autoDef ? "auto" : defaultCid(), t0, {auto: true, none: true})}</div></div>` : ""}
+  ${manyCouriers() ? `<div class="d-f"><span>Кому передать</span><div data-dcpick>${courierPicker(autoDef ? "auto" : defaultCid(DL_CF), t0, {auto: true, none: true})}</div></div>` : ""}
   <details class="m-more-f"><summary>${ic("note", "s")}Разгрузка, прораб и комментарий${ic("chev", "s m-chev")}</summary>
     <label>Разгрузка<input name="unload" placeholder="Нет / Лифт, эт. 5 / Лестница" maxlength="80"></label>
     <label>Телефон прораба<input name="foreman" type="tel" placeholder="+7 900 000-00-00" maxlength="30"></label>
@@ -657,6 +661,10 @@ function enterDealerMode() {
 }
 
 document.addEventListener("click", ev => {
+  if (ev.target.closest?.('[data-clear-filters="dl"]')) {
+    DL_CF = "all"; DL_FILTER = "work"; DL_FIND = ""; $("dFind").value = "";
+    drawDealers(true); return;
+  }
   const t = ev.target.closest && ev.target.closest("[data-dfilter],[data-dsend],[data-dquick],[data-dcash],[data-dstatus],[data-dcard],[data-dreload],[data-dsync],[data-dlogout],[data-dnew],[data-dparse]");
   if (!t) return;
   if (t.dataset.dfilter) { DL_FILTER = t.dataset.dfilter; drawDealers(true); return; }
