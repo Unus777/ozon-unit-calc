@@ -399,11 +399,8 @@ button.mbtn .ic{width:21px;height:21px}
 box-shadow:0 0 0 3px #fff,0 3px 6px rgba(10,16,30,.35),0 10px 18px -6px rgba(10,16,30,.55);display:grid;place-items:center}
 .pin-h b{transform:rotate(45deg);color:#fff;font-size:15px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;text-shadow:0 1px 1px rgba(0,0,0,.25)}
 .pin-s{position:absolute;left:16px;bottom:0;width:12px;height:5px;border-radius:50%;background:rgba(11,18,32,.35);filter:blur(1px)}
-.pin-pulse{display:none}
 .pin.on{transform:scale(1.28)}
 .pin.on .pin-h{box-shadow:0 0 0 3px #fff,0 0 0 6px color-mix(in srgb,var(--c) 35%,transparent),0 10px 20px -6px rgba(11,18,32,.6)}
-.pin.on .pin-pulse{display:block;position:absolute;left:8px;bottom:-6px;width:24px;height:12px;border-radius:50%;background:var(--c);opacity:.5;animation:pinpulse 1.6s ease-out infinite}
-@keyframes pinpulse{0%{transform:scale(.6);opacity:.55}100%{transform:scale(2.6);opacity:0}}
 .me-w{width:22px;height:22px;pointer-events:none}
 .me{position:relative;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(11,18,32,.35)}
 .me i{position:absolute;inset:4px;border-radius:50%;background:#2F7BF6}
@@ -475,7 +472,7 @@ button.mc-x .ic{width:16px;height:16px}
 a.btn.mc-go{flex:1}
 .mc-a2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .mc-a2.one{grid-template-columns:1fr}
-@media(prefers-reduced-motion:reduce){.msheet,.mcard,.pin{transition:none}.pin-pulse,.me::after,.rashad i::after{animation:none}}
+@media(prefers-reduced-motion:reduce){.msheet,.mcard,.pin{transition:none}.me::after,.rashad i::after{animation:none}}
 /* форма правки владельца (courier.html?admin) */
 .editform{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;padding-top:16px;border-top:1px solid var(--line)}
 .editform .wide{grid-column:1/-1}
@@ -1110,3 +1107,36 @@ html,body{max-width:100%;overflow-x:clip}
   #list .pt .facts b{font-size:14px}
   #list .pt .trip-links :is(.btn,button){font-size:12px}
 }
+
+/* Карта курьера использует ту же панель, что и список. */
+#mapFilters{position:absolute;z-index:7;top:10px;left:12px;right:12px;max-height:calc(100% - 20px);overflow:auto;overscroll-behavior:contain;border-radius:16px;filter:drop-shadow(0 3px 8px rgba(8,12,24,.14))}
+#mapFilters #tripFilters{margin:0}
+#mapFilters .tf-bar{position:sticky;top:0;z-index:1}
+#mapFilters .tf-info{background:var(--card);padding:0 10px 0 13px;border-radius:14px;margin-top:6px}
+#mapFilters #tripFound{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapFilters #tripOptions{margin-top:6px}
+#mapFilters:has(#tripOptions:not([hidden])){background:var(--card)}
+#mapbox .mtop{top:calc(var(--map-tools,46px) + 18px)}
+#mapbox:has(#tripOptions:not([hidden])) .mtop,#mapbox:has(.mcard.show) .mleg{visibility:hidden}
+#mapbox .mcard{max-height:min(65%,calc(100% - var(--map-tools,46px) - 132px));overflow:auto;overscroll-behavior:contain;border-radius:20px}
+#msum{min-width:0}
+.ms-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ms-cargo{font-size:13px;line-height:1.4;color:var(--ink2);overflow-wrap:anywhere}
+#mapbox .ms-main b{white-space:normal;overflow-wrap:anywhere}
+@media(min-width:1100px){
+  #mapFilters{left:16px;right:396px;top:12px}
+}
+@media(max-height:620px){
+  #mapbox .mleg{display:none}
+  #mapbox .mtop{justify-content:flex-end}
+  #mapbox .mcard{max-height:calc(100% - var(--map-tools,46px) - 118px)}
+}
+#mapbox{overflow:clip}
+#mapbox .me::after{animation:none;background:rgba(47,123,246,.16)}
+#mapbox .pin{transition-timing-function:cubic-bezier(.2,.72,.2,1)}
+#mapbox .mcard{transition-timing-function:cubic-bezier(.2,.72,.2,1)}
+#mapbox .mstop.dl{--c:#0B7A73}
+#mapbox .ms-mt{white-space:normal}
+#mapApply{position:sticky;bottom:0;width:100%;min-height:44px;border-radius:14px}
+#mapFilters:has(#tripOptions:not([hidden])) .tf-bar{background:var(--card)}
+#mapFilters:has(#tripOptions:not([hidden])) .tf-info{margin:0}
