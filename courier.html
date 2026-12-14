@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=58">
+<link rel="stylesheet" href="style.css?v=59">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -80,13 +80,14 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <div id="mapbox" hidden>
 <div id="map" role="region" aria-label="Карта доставок"></div>
 <div class="map-load" id="mapLoad" role="status"><i></i><span>Загружаем карту…</span></div>
+<div id="mapFilters"><button type="button" id="mapApply" hidden>Показать на карте</button></div>
 <div class="mtop"><div class="mleg" aria-label="Цвета меток"><span><i class="st-n"></i>Новый</span><span><i class="st-g"></i>Согласован</span><span id="mlegRet" hidden><i class="st-r"></i>Возврат</span><span id="mlegDl" hidden><i class="st-d"></i>Дилер</span></div>
 <div class="mctl"><button type="button" class="mbtn" data-mfit aria-label="Показать все точки" title="Все точки"><span data-ico="fit"></span></button><button type="button" class="mbtn" data-mme aria-label="Где я" title="Где я"><span data-ico="locate"></span></button></div></div>
 <div class="mcard" id="mcard" aria-live="polite"></div>
 <section class="msheet" id="msheet" data-state="peek" aria-label="Остановки маршрута">
 <div class="ms-head" data-mtoggle role="button" tabindex="0" aria-label="Свернуть или развернуть список остановок"><div class="grab"></div>
 <div class="ms-row"><div id="msum" class="grow"></div><span class="ms-chev"><span data-ico="chev"></span></span></div>
-<a class="btn ms-nav" id="mnav" href="#" target="_blank" rel="noopener" hidden><span data-ico="nav"></span>Весь маршрут в Яндекс Картах</a></div>
+<a class="btn ms-nav" id="mnav" href="#" target="_blank" rel="noopener" hidden><span data-ico="nav"></span><span id="mnavLabel"></span></a></div>
 <div class="ms-body" id="mlist"></div>
 </section>
 </div>
@@ -504,10 +505,16 @@ function isTodayish(r) {
   return !r.date || r.date === t || !!(iso && iso < toIso(t));
 }
 function workRows() { return ROWS.filter(r => !isPpz(r) && !isDoneRow(r)); }
+function pointOf(r) {
+  if (!String(r.lat ?? "").trim() || !String(r.lon ?? "").trim()) return null;
+  const lat = +r.lat, lon = +r.lon;
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat || lon) ? [lat, lon] : null;
+}
 function routeRows(list) {
   const pts = [], rest = [];
   for (const r of list) {
-    if (r.lat && r.lon && isFinite(+r.lat) && isFinite(+r.lon)) pts.push({r, ll: [+r.lat, +r.lon]});
+    const ll = pointOf(r);
+    if (ll) pts.push({r, ll});
     else rest.push(r);
   }
   return (pts.length ? routeOrder(pts, ME) : []).map(p => p.r).concat(rest);
@@ -687,7 +694,7 @@ function draw(anim) {
 // Метки с номерами в порядке объезда и цветом по статусу, нажатие — карточка заказа, маршрут через все точки,
 // снизу шторка со списком остановок. Маршрут по дорогам — публичный OSRM; не ответил за 6 с — пунктир по прямой.
 let ME = null, ME_ACC = 0, GEO_ASKED = false, SEL = null;
-let MAP = null, MAP_P = null, MAP_STYLE = "", PINS = [], ME_PIN = null, FIT_KEY = "", ROUTE_KEY = "", MS_STATE = "peek";
+let MAP = null, MAP_P = null, MAP_STYLE = "", PINS = new Map(), ME_PIN = null, FIT_KEY = "", ROUTE_KEY = "", MS_STATE = "peek";
 const MAPLIBRE = {js: "https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js", jsSri: "sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp",
   css: "https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css", cssSri: "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"};
 const km = (a, b) => {  // расстояние по прямой, км
@@ -771,9 +778,8 @@ function locate(fly) {
   navigator.geolocation.getCurrentPosition(p => {
     const first = !ME;
     ME = [p.coords.latitude, p.coords.longitude]; ME_ACC = p.coords.accuracy || 0;
-    if (TAB === "map") drawMap();
+    if (TAB === "map") drawMap(fly);
     else if (first || fly) draw();
-    if (fly && MAP) MAP.flyTo({center: [ME[1], ME[0]], zoom: Math.max(MAP.getZoom(), 14), duration: 600});
   }, () => { if (fly) toast("Нет доступа к геопозиции — разрешите её в настройках телефона", true); },
   {enableHighAccuracy: true, timeout: 10000, maximumAge: 30000});
 }
@@ -787,7 +793,7 @@ function initMap() {
       dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, fadeDuration: 150});
     MAP.touchZoomRotate.disableRotation();
     MAP.keyboard.disableRotation();
-    MAP.on("style.load", () => { ROUTE_KEY = ""; addRouteLayers(); if (TAB === "map") drawRoute(routeInfo(MAP_ORDER)); });
+    MAP.on("style.load", () => { ROUTE_KEY = ""; addRouteLayers(); if (TAB === "map") drawRoute(routeInfo(MAP_ORDER), false); });
     MAP.on("click", ev => { if (SEL && !ev.originalEvent.target.closest(".pin")) { SEL = null; drawMap(); } });  // пустая карта закрывает карточку
     await new Promise(ok => MAP.once("load", ok));
   })().catch(err => { MAP_P = null; if (MAP) { MAP.remove(); MAP = null; } throw err; }));
@@ -825,14 +831,27 @@ function pinEl(cls, html, title) {
 function drawPins(order) {
   if ($("mlegRet")) $("mlegRet").hidden = !order.some(({r}) => isReturnRow(r));
   if ($("mlegDl")) $("mlegDl").hidden = !order.some(({r}) => isDealerRow(r));
-  PINS.forEach(m => m.remove());
-  PINS = order.map(({r, ll}, i) => {
-    const on = r.posting === SEL;
-    const el = pinEl("pin-w", `<div class="pin ${stCls(r)}${isDealerRow(r) ? " dl" : ""}${on ? " on" : ""}"><i class="pin-pulse"></i><div class="pin-h"><b>${isReturnRow(r) ? "↩" : i + 1}</b></div><i class="pin-s"></i></div>`, `${i + 1}. ${r.cb} · ${r.address}`);
-    el.style.zIndex = on ? 1000 : 100 - i;
-    el.addEventListener("click", ev => { ev.stopPropagation(); pickStop(r.posting); });
-    el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pickStop(r.posting); } });
-    return new maplibregl.Marker({element: el, anchor: "bottom", offset: [0, 2]}).setLngLat([ll[1], ll[0]]).addTo(MAP);
+  // Сохраняем видимые метки при поиске и фоновом обновлении.
+  const keep = new Set(order.map(({r}) => r.posting));
+  for (const [id, marker] of PINS) {
+    if (!keep.has(id)) { marker.remove(); PINS.delete(id); }
+  }
+  order.forEach(({r, ll, n}, i) => {
+    const id = r.posting;
+    let marker = PINS.get(id);
+    if (!marker) {
+      const el = pinEl("pin-w", '<div class="pin"><div class="pin-h"><b></b></div><i class="pin-s"></i></div>', id);
+      el.addEventListener("click", ev => { ev.stopPropagation(); pickStop(id); });
+      el.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pickStop(id); } });
+      marker = new maplibregl.Marker({element: el, anchor: "bottom", offset: [0, 2]}).setLngLat([ll[1], ll[0]]).addTo(MAP);
+      PINS.set(id, marker);
+    } else marker.setLngLat([ll[1], ll[0]]);
+    const el = marker.getElement();
+    el.title = `${n}. ${r.cb} · ${r.address}`;
+    el.setAttribute("aria-label", el.title);
+    el.querySelector(".pin").className = `pin ${stCls(r)}${isDealerRow(r) ? " dl" : ""}${id === SEL ? " on" : ""}`;
+    el.querySelector("b").textContent = n;
+    el.style.zIndex = id === SEL ? 1000 : 100 - i;
   });
   if (ME) {
     if (!ME_PIN) ME_PIN = new maplibregl.Marker({element: pinEl("me-w", '<div class="me"><i></i></div>', ""), anchor: "center"});
@@ -840,43 +859,96 @@ function drawPins(order) {
     MAP.getSource("me-acc")?.setData(ME_ACC > 30 ? circle(ME, Math.min(ME_ACC, 2000)) : EMPTY);
   }
 }
-function drawRoute(info) {
+const motion = ms => matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms;
+let routeFrame = 0;
+function drawRoute(info, animate = true) {
   if (!MAP || !MAP.getSource("route")) return;
   const key = info.key + (info.data ? (info.data.road ? ":r" : ":s") : ":p");
   if (key === ROUTE_KEY) return;
+  cancelAnimationFrame(routeFrame);
+  const src = MAP.getSource("route");
+  // Прорисовка начинается, когда курьер снова видит карту.
+  if (!$("tripOptions").hidden && info.data?.road) {
+    ROUTE_KEY = "";
+    src.setData(EMPTY);
+    return;
+  }
   ROUTE_KEY = key;
   const d = info.key ? info.data || straight(info.lls) : null;
-  if (!d) MAP.getSource("route").setData(EMPTY);
-  else paintRoute(MAP, "route", d.line.map(p => [p[1], p[0]]));
+  if (!d || d.line.length < 2) { src.setData(EMPTY); return; }
+  const coords = d.line.map(([lat, lon]) => [lon, lat]);
+  const paint = coordinates => src.setData({
+    type: "Feature", properties: {road: d.road, final: !!info.data},
+    geometry: {type: "LineString", coordinates}
+  });
+  const duration = animate && d.road && motion(720);
+  if (!duration) { paint(coords); return; }
+  // Скорость по длине дороги, независимо от плотности вершин на поворотах.
+  const distances = [0];
+  for (let i = 1; i < coords.length; i++) distances.push(distances[i - 1] + km(d.line[i - 1], d.line[i]));
+  const total = distances[distances.length - 1];
+  if (!total) { paint(coords); return; }
+  const start = performance.now();
+  let i = 1;
+  function frame(now) {
+    if (key !== ROUTE_KEY || MAP.getSource("route") !== src) return;
+    const t = Math.min(1, Math.max(0, (now - start) / duration));
+    if (t === 1 || TAB !== "map") { paint(coords); return; }
+    const at = total * t * (2 - t);
+    while (i < distances.length - 1 && distances[i] <= at) i++;
+    const f = (at - distances[i - 1]) / (distances[i] - distances[i - 1] || 1);
+    const tip = coords[i - 1].map((v, axis) => v + (coords[i][axis] - v) * f);
+    paint([...coords.slice(0, i), tip]);
+    routeFrame = requestAnimationFrame(frame);
+  }
+  frame(start);
 }
 const sheetPeek = () => ($("msheet").querySelector(".ms-head") || {}).offsetHeight || 150;
 const deskMap = () => matchMedia("(min-width: 1100px)").matches;
+function mapPadding() {
+  const h = $("map").clientHeight;
+  const cover = SEL ? $("mcard").offsetHeight + 10 : deskMap() ? 0 : sheetPeek();
+  const tools = $("mapbox").querySelector(".mtop");
+  const top = Math.min(tools.offsetTop + tools.offsetHeight + 58, h * .48);
+  return {top, bottom: Math.min(cover + 30, h - top - 12), left: 36, right: 36};
+}
+function mapOffset() {
+  if (SEL) {
+    // Центрируем сам значок в просвете между поиском и карточкой.
+    // Якорь MapLibre — нижний кончик метки, на 36 px ниже её центра.
+    const top = $("mapFilters").offsetTop + $("mapFilters").offsetHeight;
+    const bottom = $("mcard").offsetHeight + 10;
+    return [0, (top - bottom) / 2 + 36];
+  }
+  const {top, bottom} = mapPadding();
+  return [0, (top - bottom) / 2];
+}
 function fitAll(animate) {
   if (!MAP) return;
   const lls = MAP_ORDER.map(p => p.ll).concat(ME ? [ME] : []);
-  const duration = animate ? 700 : 0;
-  if (!lls.length) { MAP.jumpTo({center: [37.62, 55.75], zoom: 8.5}); return; }
-  if (lls.length === 1) { MAP.flyTo({center: [lls[0][1], lls[0][0]], zoom: 13.5, duration}); return; }
+  const duration = animate ? motion(520) : 0;
+  if (!MAP_ORDER.length) { MAP.stop(); return; }
+  if (lls.length === 1) { MAP.easeTo({center: [lls[0][1], lls[0][0]], zoom: 13.5, offset: mapOffset(), duration}); return; }
   const b = new maplibregl.LngLatBounds();
   lls.forEach(p => b.extend([p[1], p[0]]));
-  const cover = SEL ? $("mcard").offsetHeight : (deskMap() ? 16 : sheetPeek());
-  MAP.fitBounds(b, {padding: {top: 76, left: 36, right: 36, bottom: cover + 36}, maxZoom: 14.5, duration});
+  MAP.fitBounds(b, {linear: true, padding: mapPadding(), maxZoom: 14.5, duration});
 }
-function flyToStop(ll) {  // метка встаёт выше карточки заказа
-  const h = $("mcard").offsetHeight || 280;
-  MAP.flyTo({center: [ll[1], ll[0]], zoom: Math.max(MAP.getZoom(), 13.5), offset: [0, -(h / 2 - 20)], duration: 650});
+function flyToStop(ll) {
+  MAP.easeTo({center: [ll[1], ll[0]], zoom: Math.max(MAP.getZoom(), 13.5), offset: mapOffset(), duration: motion(480)});
 }
 function pickStop(posting) {
+  setTripPanel(false);
   SEL = posting;
+  $("mcard").scrollTop = 0;
   drawMap();
   const p = MAP_ORDER.find(x => x.r.posting === posting);
-  if (p && MAP) requestAnimationFrame(() => flyToStop(p.ll));  // карточка уже отрисована — знаем её высоту
+  if (p && MAP) flyToStop(p.ll);
   buzz();
 }
 
 function mcardHtml(r, n) {
   if (isPpz(r)) return "";
-  if (isReturnRow(r)) { const ret = returnOf(r); return `<div class="order mc ret-mc" data-posting="${e(r.posting)}"><div class="mc-h"><span class="mc-n ret">${ic("ret", "s")}</span><div class="grow"><div class="mc-k"><span class="mc-st">Забрать возврат</span><span>${e(ret.label)}</span></div>
+  if (isReturnRow(r)) { const ret = returnOf(r); return `<div class="order mc ret-mc" data-posting="${e(r.posting)}"><div class="mc-h"><span class="mc-n ret">${n}</span><div class="grow"><div class="mc-k"><span class="mc-st">Забрать возврат</span><span>${e(ret.label)}</span></div>
 <div class="mc-a">${e(r.address || "Адрес уточняется")}</div><div class="pn">${e(r.cb)} · ${e(r.packs || "—")}</div></div>
 <button type="button" class="mc-x" data-mclose aria-label="Закрыть карточку">${ic("x")}</button></div>${ret.state === "picked" || ret.state === "cancel" ? "" : retBody(r, ret)}</div>`; }
   const info = deliveryDetails(r.comment), {kg} = parsePacksKg(r.packs, info), {tel} = telOf(r), a = agreementOf(r);
@@ -904,51 +976,99 @@ function stopHtml(r, n, leg) {
   if (isPpz(r)) return "";
   const on = r.posting === SEL;
   const meta = [shortDate(whenText(r)), r.unload && r.unload !== "Нет" ? "разгрузка: " + r.unload : "без разгрузки"].filter(Boolean).join(" · ");
-  return `<li><button type="button" class="mstop ${n ? stCls(r) : "st-x"}${on ? " on" : ""}" ${n ? `data-mpick` : `data-mmore`}="${e(r.posting)}" aria-pressed="${on}">
-<span class="mn">${n || ic("pin", "s")}</span><span class="ms-main"><b>${isDealerRow(r) ? '<span class="src dl">Дилер</span>' : ""}${e(r.cb)} · ${e(cargoView(r.packs).summary)}${cashBlock(r, true)}</b><span class="ms-ad">${e(r.address || "Адрес уточняется")}</span><span class="ms-mt">${e(meta)}</span></span>
+  return `<li><button type="button" class="mstop ${n ? stCls(r) : "st-x"}${n && isDealerRow(r) ? " dl" : ""}${on ? " on" : ""}" ${n ? `data-mpick` : `data-mmore`}="${e(r.posting)}" aria-pressed="${on}">
+<span class="mn">${n || ic("pin", "s")}</span><span class="ms-main"><b>${srcTag(r)}${e(r.cb)}</b><span class="ms-cargo">${e(cargoView(r.packs).summary)}${cashBlock(r, true)}</span><span class="ms-ad">${e(r.address || "Адрес уточняется")}</span><span class="ms-mt">${e(meta)}</span></span>
 <span class="ms-r"><b class="num">${rub(r.pay)}</b>${leg ? `<span>${leg}</span>` : ""}</span></button></li>`;
 }
 
-let MAP_ORDER = [];
-function drawMap() {
-  const active = ROWS.filter(r => !isPpz(r) && (r.status === "Новый" || r.status === "Согласован"));
-  const pts = active.filter(r => r.lat && r.lon && isFinite(+r.lat) && isFinite(+r.lon)).map(r => ({r, ll: [+r.lat, +r.lon]}));
-  const noCoords = active.filter(r => !pts.some(p => p.r === r));
+let MAP_ORDER = [], routeTimer, fitTimer, lastCardHtml = "";
+function drawMap(focusMe = false) {
   if (!GEO_ASKED) locate(false);
-  if (SEL && !pts.some(p => p.r.posting === SEL)) SEL = null;
-  const order = MAP_ORDER = pts.length ? routeOrder(pts, ME) : [];
+  const work = routeRows(workRows());
+  const {visible, filtered} = filterTrips(work);
+  // Номера берём из полного списка, расстояния считаем только между видимыми точками.
+  const order = [], noCoords = [];
+  work.forEach((r, i) => {
+    if (!visible.has(r)) return;
+    const ll = pointOf(r);
+    if (ll) order.push({r, ll, n: i + 1});
+    else noCoords.push(r);
+  });
+  MAP_ORDER = order;
+  $("tripFind").placeholder = $("mapbox").clientWidth < 370 ? "Найти заказ" : "ЦБ, адрес, телефон";
+  $("mapApply").hidden = $("tripOptions").hidden;
+  $("mapApply").textContent = order.length ? `Показать на карте · ${order.length}` : "Вернуться к карте";
+  $("mapbox").querySelector(".mleg").hidden = !order.length;
+  const selected = order.find(p => p.r.posting === SEL);
+  if (!selected) SEL = null;
   const info = routeInfo(order), d = info.data || (info.key ? straight(info.lls) : null);
   // ---- шторка: сводка и остановки ----
   const off = ME ? 0 : -1;  // legs[0] — от курьера до первой точки, без геопозиции — от первой точки до второй
   const legOf = i => d && d.legs[i + off] != null ? "+" + kmText(d.legs[i + off]) : "";
-  const all = `https://yandex.ru/maps/?rtext=~${order.map(p => p.ll.join(",")).join("~")}&rtt=auto`;
-  const next = order[0];
-  $("msum").innerHTML = `<div class="ms-t"><b>${order.length ? plural(order.length, "точка", "точки", "точек") : "Нет точек"}</b>${d ? ` · ~${kmText(d.m)} · ~${durText(d.s)}` : ""}</div>
-<div class="ms-s">${!order.length ? (noCoords.length ? "У заказов в работе нет точки на карте" : "Нет активных заказов") : next ? `Дальше: ${e(next.r.cb)} · ${e(next.r.address || "")}` : ""}${!order.length ? "" : !d ? "" : info.data && info.data.road ? " · по дорогам" : info.data ? " · по прямой" : " · считаю маршрут…"}${ME && order.length ? " · от вас" : ""}</div>`;
-  $("mnav").hidden = !order.length;
-  $("mnav").href = all;
+  const count = plural(order.length, "точка", "точки", "точек");
+  const empty = filtered ? "Нет подходящих заказов" : "Нет активных заказов";
+  const title = order.length ? count : noCoords.length ? "Нет точек на карте" : empty;
+  const hint = noCoords.length ? `Без координат · ${noCoords.length}` + (deskMap() ? "" : " — в списке")
+    : order.length ? `Дальше · ${order[0].r.cb} · ${order[0].r.address || ""}`
+    : filtered ? "Измените поиск или сбросьте фильтры" : "";
+  const estimate = d && !d.road ? (info.data || !$("tripOptions").hidden ? "По прямой" : "Расчёт маршрута…") : "";
+  $("msum").innerHTML = `<div class="ms-t"><b>${title}</b>${d ? ` · ~${kmText(d.m)} · ~${durText(d.s)}` : ""}</div>
+    <div class="ms-s">${e((noCoords.length ? [hint, estimate] : [estimate, hint]).filter(Boolean).join(" · "))}</div>`;
+  const nav = $("mnav");
+  nav.hidden = !order.length;
+  if (order.length) {
+    nav.href = `https://yandex.ru/maps/?rtext=~${order.map(p => p.ll.join(",")).join("~")}&rtt=auto`;
+    $("mnavLabel").textContent = `В Яндекс Карты · ${count}`;
+  } else nav.removeAttribute("href");
   const body = $("mlist"), st = body.scrollTop;
-  body.innerHTML = (order.length ? `<ol class="mstops">${order.map(({r}, i) => stopHtml(r, i + 1, legOf(i))).join("")}</ol>` : "") +
+  body.innerHTML = (order.length ? `<ol class="mstops">${order.map(({r, n}, i) => stopHtml(r, n, legOf(i))).join("")}</ol>` : "") +
     (noCoords.length ? `<div class="ms-g">${ic("pin", "s")}Нет точки на карте · ${noCoords.length}</div><ol class="mstops nc">${noCoords.map(r => stopHtml(r, 0, "")).join("")}</ol>` : "") +
-    (!order.length && !noCoords.length ? `<div class="ms-empty">${ic("checkc")}Заказов в работе нет</div>` : "");
+    (!order.length && !noCoords.length ? `<div class="ms-empty">${ic("checkc")}${empty}</div>` : "");
   body.scrollTop = st;
   // ---- карточка выбранного заказа ----
-  const selIdx = order.findIndex(p => p.r.posting === SEL);
-  $("mcard").innerHTML = selIdx >= 0 ? mcardHtml(order[selIdx].r, selIdx + 1) : "";
-  $("mcard").classList.toggle("show", selIdx >= 0);
-  $("msheet").dataset.state = selIdx >= 0 ? "hide" : MS_STATE;
-  $("mapbox").style.setProperty("--peek", (deskMap() ? 16 : sheetPeek()) + "px");
-  // ---- сама карта ----
-  if (info.key && !info.data) Promise.resolve(roadRoute(info.lls)).then(() => { if (TAB === "map" && routeInfo(MAP_ORDER).key === info.key) drawMap(); });
+  const cardHtml = selected ? mcardHtml(selected.r, selected.n) : "";
+  if (cardHtml !== lastCardHtml) {
+    $("mcard").innerHTML = cardHtml;
+    lastCardHtml = cardHtml;
+  }
+  $("mcard").classList.toggle("show", !!selected);
+  $("msheet").dataset.state = selected ? "hide" : MS_STATE;
+  const style = $("mapbox").style;
+  style.setProperty("--peek", (deskMap() ? 16 : sheetPeek()) + "px");
+  if ($("tripOptions").hidden) style.setProperty("--map-tools", $("mapFilters").offsetHeight + "px");
+  clearTimeout(routeTimer);
+  if ($("tripOptions").hidden && info.key && !info.data) {
+    routeTimer = setTimeout(async () => {
+      if (TAB !== "map") return;
+      await roadRoute(info.lls);
+      if (TAB === "map" && MAP_ORDER === order) drawMap();
+    }, 220);
+  }
   initMap().then(() => {
+    if (TAB !== "map" || MAP_ORDER !== order) return;
     $("mapLoad").classList.add("out");
     $("map").querySelector(".map-err")?.remove();
     MAP.resize();
     drawPins(order);
     drawRoute(info);
-    const fk = order.map(p => p.r.posting).join() + (ME ? ":me" : "");
-    if (fk !== FIT_KEY) { const first = !FIT_KEY; FIT_KEY = fk; fitAll(!first); }
+    const fk = JSON.stringify([info.lls, $("mapbox").clientWidth, $("mapbox").clientHeight, style.getPropertyValue("--map-tools")]);
+    clearTimeout(fitTimer);
+    if (focusMe && ME) {
+      FIT_KEY = fk;
+      MAP.easeTo({center: [ME[1], ME[0]], offset: mapOffset(), zoom: Math.max(MAP.getZoom(), 14), duration: motion(480)});
+    } else if (fk !== FIT_KEY && $("tripOptions").hidden) {
+      const fit = () => {
+        if (TAB !== "map" || order !== MAP_ORDER) return;
+        const first = !FIT_KEY;
+        FIT_KEY = fk;
+        if (selected) flyToStop(selected.ll);
+        else fitAll(!first);
+      };
+      if (document.activeElement === $("tripFind")) fitTimer = setTimeout(fit, 180);
+      else fit();
+    }
   }).catch(err => {
+    if (TAB !== "map" || MAP_ORDER !== order) return;
     $("mapLoad").classList.add("out");
     if (!$("map").querySelector(".map-err")) $("map").insertAdjacentHTML("beforeend", `<div class="map-err">${ic("map", "l")}<b>${e(err.message || "Карта не загрузилась")}</b><span>Список остановок работает и без карты</span></div>`);
   });
@@ -975,15 +1095,24 @@ function setSheet(s) { MS_STATE = s; $("msheet").dataset.state = s; $("msheet").
     else sh.style.transform = "";
   });
 })();
-matchMedia("(min-width: 1100px)").addEventListener("change", () => { if (TAB === "map") drawMap(); });
+let resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  if (TAB === "map") resizeTimer = setTimeout(() => { if (TAB === "map") drawMap(); }, 120);
+});
 
+$("msheet").querySelector(".ms-head").addEventListener("keydown", ev => {
+  if (ev.target === ev.currentTarget && (ev.key === "Enter" || ev.key === " ")) {
+    ev.preventDefault();
+    ev.currentTarget.click();
+  }
+});
 $("mapbox").addEventListener("click", ev => {
   if (ev.target.closest("[data-route]")) return;  // обработает #app: выбор Навигатор / Карты
   if (ev.target.closest("a")) return;  // «Позвонить» — обычная ссылка
-  const t = ev.target.closest("[data-mpick], [data-mmore], [data-mclose], [data-mtoggle], [data-mfit], [data-mme]");
+  const t = ev.target.closest("[data-mpick], [data-mclose], [data-mtoggle], [data-mfit], [data-mme]");
   if (!t) return;
   if (t.dataset.mpick) { pickStop(t.dataset.mpick); return; }
-  if (t.dataset.mmore) { openCSheet(t.dataset.mmore); return; }
   if (t.hasAttribute("data-mclose")) { SEL = null; drawMap(); return; }
   if (t.hasAttribute("data-mtoggle")) { if (!t.dataset.dragged) setSheet(MS_STATE === "open" ? "peek" : "open"); return; }
   if (t.hasAttribute("data-mfit")) { SEL = null; setSheet("peek"); drawMap(); fitAll(true); return; }
@@ -1435,30 +1564,50 @@ $("app").addEventListener("click", ev => {
 $("app").addEventListener("keydown", ev => {
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[data-card]")) { ev.preventDefault(); openCSheet(ev.target.dataset.posting); }
 });
-$("tripFind").addEventListener("input", () => draw());
-$("tripToggle").onclick = () => {
-  const panel = $("tripOptions");
-  panel.hidden = !panel.hidden;
-  $("tripToggle").setAttribute("aria-expanded", String(!panel.hidden));
+function setTripPanel(open) {
+  $("tripOptions").hidden = !open;
+  $("tripToggle").setAttribute("aria-expanded", String(open));
+}
+function updateTripResults() {
+  if (TAB === "map") {
+    if (SEL) FIT_KEY = "";
+    SEL = null;
+    setSheet("peek");
+    $("mlist").scrollTop = 0;
+  }
   draw();
+}
+$("tripFind").addEventListener("input", updateTripResults);
+$("tripToggle").onclick = () => {
+  setTripPanel($("tripOptions").hidden);
+  draw();
+};
+$("mapApply").onclick = () => {
+  setTripPanel(false);
+  $("tripToggle").focus({preventScroll:true});
+  drawMap();
 };
 $("tripOptions").onclick = ev => {
   const btn = ev.target.closest("[data-tf]");
   if (!btn) return;
   const {tf, choice} = btn.dataset;
   tripFilter[tf] = tripFilter[tf] === choice ? "" : choice;
-  draw();
+  updateTripResults();
 };
-$("tripClear").onclick = () => { resetTripFilters(); draw(); };
+$("tripClear").onclick = () => { resetTripFilters(); setTripPanel(false); updateTripResults(); };
 document.querySelector(".tabs").onclick = ev => {
   const b = ev.target.closest("[data-tab]");
   if (!b) return;
   TAB = b.dataset.tab;
-  if (TAB !== "map") {
-    // Например, «Отменены» из истории не должно скрывать рабочие заказы.
-    for (const [key, [, choices]] of Object.entries(tripGroups(TAB))) {
-      if (!choices[tripFilter[key]]) tripFilter[key] = "";
-    }
+  setTripPanel(false);
+  if (SEL) FIT_KEY = "";
+  SEL = null;
+  setSheet("peek");
+  $("tripFind").placeholder = "ЦБ, адрес, телефон";
+  (TAB === "map" ? $("mapFilters") : $("driverOrders")).prepend($("tripFilters"));
+  // Например, «Отменены» из истории не должно скрывать рабочие заказы.
+  for (const [key, [, choices]] of Object.entries(tripGroups(TAB))) {
+    if (!choices[tripFilter[key]]) tripFilter[key] = "";
   }
   document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
   draw(true);

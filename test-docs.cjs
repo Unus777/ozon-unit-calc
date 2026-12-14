@@ -362,10 +362,10 @@ t("менеджер и дилеры: блок «Документ 1С» и заг
   assert.ok(!/data-doc-pick/.test(oz), "дилеры не прикрепляют к Ozon-заказам");
 });
 t("кеш: sw.js v65, новые ?v=", () => {
-  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v67-/);
+  assert.match(fs.readFileSync("sw.js", "utf8"), /SW_VERSION = "v68-/);
   const idx = fs.readFileSync("index.html", "utf8"), cr = fs.readFileSync("courier.html", "utf8");
-  for (const s of ["config.js?v=56", "fbs.js?v=41", "style.css?v=58", "manager.css?v=19", "dealers.js?v=14"]) assert.ok(idx.includes(s), s);
-  for (const s of ["config.js?v=56", "fbs.js?v=41", "style.css?v=58"]) assert.ok(cr.includes(s), s);
+  for (const s of ["config.js?v=56", "fbs.js?v=41", "style.css?v=59", "manager.css?v=19", "dealers.js?v=14"]) assert.ok(idx.includes(s), s);
+  for (const s of ["config.js?v=56", "fbs.js?v=41", "style.css?v=59"]) assert.ok(cr.includes(s), s);
 });
 
 /* ---------- синтаксис ---------- */

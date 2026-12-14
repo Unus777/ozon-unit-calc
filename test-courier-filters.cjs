@@ -15,7 +15,8 @@ for (const file of ["config.js", "fbs.js"]) run(read(file));
 part("const e = s =>", "// ?admin");
 part("const toIso =", "const api =");
 run(`
-  const todayStr = () => "31.12.2026", FOCUS = null, BADGE = {}, IS_ADMIN = false, ME = null;
+  const todayStr = () => "31.12.2026", FOCUS = null, BADGE = {}, IS_ADMIN = false;
+  let ME = null;
   const yandexMaps = () => "#", appleMaps = () => "#";
   const elements = {}, $ = id => elements[id] ||= {
     hidden:true, value:"", querySelector:()=>null, contains:()=>false, classList:{toggle(){}}
@@ -54,4 +55,69 @@ assert.equal(run('tripSelection(workRows(),"active","",{state:"moving",day:"toda
 assert.match(list('resetTripFilters();TAB="done";tripFilter.state="cancel"'), /data-posting="107"/);
 assert.doesNotMatch(list('resetTripFilters()'), /data-row="108"/);
 assert.equal(run('JSON.stringify(ROWS)'), snapshot);
+
+// Карта с тем же набором данных. Имитируем только карту, таймеры и окружение браузера.
+part("const km = (a, b)", "const loadLib =");
+part("const stCls =", "function locate(");
+part("const motion =", "const sheetPeek =");
+part("function stopHtml(", "// шторка остановок:");
+run(`
+  let SEL = null, MS_STATE = "peek", FIT_KEY = "", ROUTE_KEY = "", reduced = false;
+  let frame, geometry, pending = [], renders = 0;
+  const performance = {now: () => 0}, requestAnimationFrame = fn => frame = fn, cancelAnimationFrame = () => frame = null;
+  const matchMedia = () => ({matches:reduced}), EMPTY = {features:[]};
+  const src = {setData: data => geometry = data};
+  const MAP = {getSource: () => src, resize() { renders++; }};
+  const GEO_ASKED = true, deskMap = () => true;
+  const initMap = () => ({then(fn) {pending.push(fn);return {catch(){}};}});
+  const clearTimeout = () => {}, setTimeout = () => {};
+  const legend = {};
+  $("mapbox").style = {setProperty(){},getPropertyValue(){return "46px"}};
+  $("mapbox").querySelector = () => legend;
+  $("msheet").dataset = {};
+  $("mnav").removeAttribute = key => delete $("mnav")[key];
+  Object.assign(ROWS[0], {lat:"55.1",lon:"37.1"});
+  Object.assign(ROWS[1], {lat:"55.3",lon:"37.3"});
+  Object.assign(ROWS[2], {lat:"55.2",lon:"37.2"});
+  Object.assign(ROWS[3], {lat:" ",lon:"37.4"});
+  TAB = "map";
+  draw();
+`);
+const mapRows = run("JSON.stringify(ROWS)");
+assert.equal(run("MAP_ORDER.map(p=>p.r.posting).join()"), "101,YM-333,DL-2");
+assert.equal(run('$("mnav").href'), "https://yandex.ru/maps/?rtext=~55.1,37.1~55.2,37.2~55.3,37.3&rtt=auto");
+assert.match(run('$("msum").innerHTML'), /Без координат · 1/);
+assert.equal(run('pointOf({lat:91,lon:30})'), null);
+assert.equal(run('pointOf({lat:0,lon:0})'), null);
+run('SEL="101"; tripFilter.kind="cash";tripFilter.source="dealer";$("tripFind").value="89991234567";draw()');
+assert.equal(run('SEL'), null);
+assert.equal(run('$("mnav").href'), "https://yandex.ru/maps/?rtext=~55.3,37.3&rtt=auto");
+assert.match(run('$("mlist").innerHTML'), /data-mpick="DL-2"[^>]*>\s*<span class="mn">3</);
+assert.equal(run('pending.shift()();renders'), 0, "поздняя загрузка прежней карты игнорируется");
+run('resetTripFilters();tripFilter.kind="ret";draw()');
+assert.match(run('$("mlist").innerHTML'), /data-mmore="123-R"/);
+assert.equal(run('$("mnav").hidden && !$("mnav").href'), true);
+run('$("tripFind").value="нет такого адреса";draw()');
+assert.match(run('$("msum").innerHTML'), /Нет подходящих заказов/);
+assert.equal(run("MAP_ORDER.length"), 0);
+run('resetTripFilters();ME=[55,37];tripFilter.day="tomorrow";draw()');
+assert.equal(run('routeInfo(MAP_ORDER).lls.join(";")'), "55,37;55.2,37.2");
+assert.equal(run('JSON.stringify(ROWS)'), mapRows);
+
+// Линия движется по расстоянию, отменяется при смене фильтра и не стартует повторно.
+run(`
+  const road = {key:"a",data:{road:true,line:[[55,37],[55,37.01],[55,38]]}};
+  drawRoute(road);
+  frame(360);
+  const oldFrame = frame;
+`);
+assert.ok(Math.abs(run('geometry.geometry.coordinates.at(-1)[0]') - 37.75) < .001);
+assert.equal(run('drawRoute(road); frame === oldFrame'), true);
+run('drawRoute(routeInfo([]));oldFrame(720)');
+assert.equal(run('geometry === EMPTY'), true);
+run('reduced=true;drawRoute(road)');
+assert.equal(run('frame'), null);
+assert.equal(run('geometry.geometry.coordinates.at(-1).join()'), '38,55');
+run('drawRoute(routeInfo(MAP_ORDER))');
+assert.equal(run('geometry.properties.road'), false);
 console.log("test-courier-filters: ok");
