@@ -1,7 +1,7 @@
 // Расчёт юнит-экономики — копия calc() из ../app.py (формула 5 окт 2026). Меняешь одно — меняй и другое.
 const FORMATS = {
-  "60×60": { m2: 1.80, cost: 1600, floor: 1000, floorOpt: 1000 },
-  "60×120": { m2: 1.44, cost: 1800, floor: 1300, floorOpt: 1265 },
+  "60×60": { m2: 1.80, cost: 1602, floor: 1000, floorOpt: 1000 },
+  "60×120": { m2: 1.44, cost: 1512, floor: 1300, floorOpt: 1265 },
 };
 const OPT_FROM_PACKS = 20, ACQUIRING = 0.01, POSTING_FEE = 20, VAT = 0.22, EDGE_RUB_M2 = 50;
 
