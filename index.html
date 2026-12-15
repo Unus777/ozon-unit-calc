@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=60">
-<link rel="stylesheet" href="manager.css?v=20">
+<link rel="stylesheet" href="style.css?v=61">
+<link rel="stylesheet" href="manager.css?v=21">
 <style id="rubm2-css">/* ставки ₽/м² и флаг маржи — здесь, чтобы не трогать style.css/manager.css (их версия закреплена тестами и courier.html) */
 .m-ratesform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .m-ratesform label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
@@ -850,6 +850,40 @@ function pinEl(kind, label, title, big, color) {
   el.title = title; el.setAttribute("aria-label", title);
   return el;
 }
+let OM_OPEN_T = 0;
+function omFocusPin(posting) {
+  if (!$("omap")) return;
+  $("omap").querySelectorAll(".mp.mp-focus").forEach(x => x.classList.remove("mp-focus"));
+  if (!posting) return;
+  const hit = Array.from($("omap").querySelectorAll(".mp")).find(x => x.dataset.pin === String(posting));
+  if (hit) {
+    void hit.offsetWidth;
+    hit.classList.add("mp-focus");
+  }
+}
+function omFlyTo(ll, posting) {
+  if (!OMAP || !ll) return;
+  omFocusPin(posting);
+  const desk = matchMedia("(min-width: 900px)").matches;
+  const offset = desk ? [-Math.min(200, Math.round($("omap").clientWidth * 0.16)), 0] : [0, -Math.min(60, Math.round($("omap").clientHeight * 0.08))];
+  OMAP.flyTo({
+    center: [ll[1], ll[0]],
+    zoom: Math.max(OMAP.getZoom(), 15.2),
+    offset,
+    curve: 1.42,
+    duration: REDUCED() ? 0 : 880,
+    easing: t => 1 - Math.pow(1 - t, 3),
+    essential: true,
+  });
+}
+function omPickPin(ll, posting) {
+  clearTimeout(OM_OPEN_T);
+  omPanel(false);
+  omList(false);
+  omFlyTo(ll, posting);
+  if (REDUCED()) { openByPosting(posting); return; }
+  OM_OPEN_T = setTimeout(() => openByPosting(posting), 420);
+}
 function openByPosting(posting) {
   if (isDealerPosting(posting)) { openDealer(posting); return; }
   if (isReturnPosting(posting)) { showReturn(posting); return; }
@@ -963,7 +997,8 @@ function drawOwnerMap(focusMe = false) {
     OPINS.forEach(m => m.remove());
     OPINS = [];
     const add = (el, ll, posting) => {
-      el.addEventListener("click", ev => { ev.stopPropagation(); openByPosting(posting); });
+      el.dataset.pin = String(posting);
+      el.addEventListener("click", ev => { ev.stopPropagation(); omPickPin(ll, posting); });
       OPINS.push(new maplibregl.Marker({element: el, anchor: "center"}).setLngLat([ll[1], ll[0]]).addTo(OMAP));
     };
     done.forEach(({r, ll}) => add(pinEl("done", ic("check", "s"), `${r.cb} · доставлен · ${r.address}`), ll, r.posting));
@@ -1723,7 +1758,7 @@ document.addEventListener("click", async ev => {
   ev.preventDefault(); ev.stopPropagation();
   const ds = t.dataset, posting = ds.retmake || ds.retshow || ds.retaccept || ds.retremind || ds.retcancel || ds.retmap;
   if (ds.retshow) { showReturn(posting); return; }
-  if (ds.retmap) { omReset({day:"all"}); setView?.("map"); setTimeout(() => { const r = DELIV[posting]; if (OMAP && r) OMAP.flyTo({center: [+r.lon, +r.lat], zoom: 14}); }, 200); return; }
+  if (ds.retmap) { omReset({day:"all"}); setView?.("map"); setTimeout(() => { const r = DELIV[posting]; if (OMAP && r && r.lat && r.lon) omFlyTo([+r.lat, +r.lon], posting); }, 220); return; }
   t.disabled = true;
   try {
     if (ds.retmake) { if (await makeReturn(posting)) { closeSheet(); showReturn(posting + RETURN_SUFFIX); } }
@@ -2461,9 +2496,13 @@ $("app").addEventListener("click", ev => {
   if (fly) {
     const num = fly.dataset.flyto || fly.dataset.mapgo, d = DELIV[num], p = ORDERS.find(x => x.posting_number === num), a = (p && p.customer || {}).address || {};
     const ll = d && d.lat ? [+d.lat, +d.lon] : a.latitude ? [+a.latitude, +a.longitude] : null;
-    if (fly.dataset.mapgo) { closeSheet(); omReset({day:"all"}); setView("map"); }
-    if (ll) setTimeout(() => OMAP && OMAP.flyTo({center: [ll[1], ll[0]], zoom: 14, duration: REDUCED() ? 0 : 700}), fly.dataset.mapgo ? 250 : 0);
-    if (fly.dataset.flyto) { omList(false); openByPosting(num); }
+    if (fly.dataset.mapgo) {
+      closeSheet(); omReset({day:"all"}); setView("map");
+      if (ll) setTimeout(() => omFlyTo(ll, num), 250);
+    } else if (fly.dataset.flyto) {
+      if (ll) omPickPin(ll, num);
+      else { omList(false); openByPosting(num); }
+    }
   }
 });
 $("reload2").onclick = () => busyBtn($("reload2"), () => loadOrders());
