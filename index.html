@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=61">
-<link rel="stylesheet" href="manager.css?v=21">
+<link rel="stylesheet" href="style.css?v=62">
+<link rel="stylesheet" href="manager.css?v=22">
 <style id="rubm2-css">/* ставки ₽/м² и флаг маржи — здесь, чтобы не трогать style.css/manager.css (их версия закреплена тестами и courier.html) */
 .m-ratesform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .m-ratesform label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
@@ -842,21 +842,27 @@ function mapPoints() {
 }
 const mapVisible = () => ["map", "orders"].includes(document.body.dataset.view);
 function pinEl(kind, label, title, big, color) {
+  const wrap = document.createElement("div");
+  wrap.className = `mp-w${big ? " mp-w-next" : ""}`;
   const el = document.createElement("button");
   el.type = "button";
   el.className = `mp mp-${kind}${big ? " mp-next" : ""}${color ? " cc" : ""}`;
   if (color) el.style.setProperty("--cc", color);
   el.innerHTML = `${big ? '<i class="mp-ring"></i>' : ""}<b>${label}</b>`;
   el.title = title; el.setAttribute("aria-label", title);
-  return el;
+  wrap.appendChild(el);
+  return wrap;
 }
 let OM_OPEN_T = 0;
 function omFocusPin(posting) {
   if (!$("omap")) return;
   $("omap").querySelectorAll(".mp.mp-focus").forEach(x => x.classList.remove("mp-focus"));
+  $("omap").querySelectorAll(".mp-w.mp-w-focus").forEach(x => x.classList.remove("mp-w-focus"));
   if (!posting) return;
-  const hit = Array.from($("omap").querySelectorAll(".mp")).find(x => x.dataset.pin === String(posting));
+  const wrap = Array.from($("omap").querySelectorAll(".mp-w")).find(x => x.dataset.pin === String(posting));
+  const hit = wrap && wrap.querySelector(".mp");
   if (hit) {
+    wrap.classList.add("mp-w-focus");
     void hit.offsetWidth;
     hit.classList.add("mp-focus");
   }

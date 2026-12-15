@@ -391,7 +391,7 @@ background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:satura
 box-shadow:0 4px 16px -6px rgba(11,18,32,.3),inset 0 0 0 1px var(--line)}
 button.mbtn .ic{width:21px;height:21px}
 /* метки */
-.pin-w{width:44px;height:52px;cursor:pointer;outline:none}
+.pin-w{width:44px;height:52px;cursor:pointer;outline:none;transition:none!important}
 .pin{position:relative;width:44px;height:52px;transform-origin:50% 95%;transition:transform .25s cubic-bezier(.3,1.5,.5,1);--c:var(--pin-n,#E8890C);opacity:1}
 .pin.st-g{--c:var(--pin-g,#2F5BEA)}.pin.st-w{--c:var(--pin-w,#0F1A3D)}.pin.st-p{--c:var(--pin-p,#7C3AED)}
 .pin-h{position:absolute;left:5px;top:3px;width:34px;height:34px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--c);opacity:1;
