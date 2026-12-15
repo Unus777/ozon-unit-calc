@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=60">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -84,12 +84,14 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <div class="mtop"><div class="mleg" aria-label="Цвета меток"><span><i class="st-n"></i>Новый</span><span><i class="st-g"></i>Согласован</span><span id="mlegRet" hidden><i class="st-r"></i>Возврат</span><span id="mlegDl" hidden><i class="st-d"></i>Дилер</span></div>
 <div class="mctl"><button type="button" class="mbtn" data-mfit aria-label="Показать все точки" title="Все точки"><span data-ico="fit"></span></button><button type="button" class="mbtn" data-mme aria-label="Где я" title="Где я"><span data-ico="locate"></span></button></div></div>
 <div class="mcard" id="mcard" aria-live="polite"></div>
+<div id="mapTray">
 <section class="msheet" id="msheet" data-state="peek" aria-label="Остановки маршрута">
 <div class="ms-head" data-mtoggle role="button" tabindex="0" aria-label="Свернуть или развернуть список остановок"><div class="grab"></div>
 <div class="ms-row"><div id="msum" class="grow"></div><span class="ms-chev"><span data-ico="chev"></span></span></div>
-<a class="btn ms-nav" id="mnav" href="#" target="_blank" rel="noopener" hidden><span data-ico="nav"></span><span id="mnavLabel"></span></a></div>
+<a class="btn ms-nav" id="mnav" href="#" target="_blank" rel="noopener" hidden><span data-ico="nav"></span><span id="mnavLabel"></span><span aria-hidden="true" class="nav-short">Яндекс</span></a></div>
 <div class="ms-body" id="mlist"></div>
 </section>
+</div>
 </div>
 <div id="driverOrders">
   <section id="tripFilters" aria-label="Поиск и фильтры заказов" hidden>
@@ -97,7 +99,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
       <label><span data-ico="search"></span><input id="tripFind" type="search" placeholder="ЦБ, адрес, телефон" aria-label="Найти заказ" autocomplete="off" enterkeyhint="search"></label>
       <button type="button" id="tripToggle" class="ghost" aria-expanded="false" aria-controls="tripOptions">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></svg>
-        Фильтры<span id="tripQty" hidden></span>
+        <span class="filter-label">Фильтры</span><span id="tripQty" hidden></span>
       </button>
     </div>
     <div id="tripOptions" hidden></div>
@@ -905,20 +907,22 @@ function drawRoute(info, animate = true) {
 }
 const sheetPeek = () => ($("msheet").querySelector(".ms-head") || {}).offsetHeight || 150;
 const deskMap = () => matchMedia("(min-width: 1100px)").matches;
+// Карта занимает всё окно. Отступы камеры учитывают плавающие панели и safe area.
 function mapPadding() {
   const h = $("map").clientHeight;
-  const cover = SEL ? $("mcard").offsetHeight + 10 : deskMap() ? 0 : sheetPeek();
+  const tray = $("mapTray");
   const tools = $("mapbox").querySelector(".mtop");
-  const top = Math.min(tools.offsetTop + tools.offsetHeight + 58, h * .48);
-  return {top, bottom: Math.min(cover + 30, h - top - 12), left: 36, right: 36};
+  const top = Math.min(tools.offsetTop + tools.offsetHeight + 56, h * .46);
+  const cover = h - tray.offsetTop - tray.offsetHeight + sheetPeek();
+  return {top, bottom:Math.min(cover + 26, h - top - 24), left:38, right:38};
 }
 function mapOffset() {
   if (SEL) {
-    // Центрируем сам значок в просвете между поиском и карточкой.
-    // Якорь MapLibre — нижний кончик метки, на 36 px ниже её центра.
+    const card = $("mcard");
+    if (deskMap()) return [(card.offsetLeft + card.offsetWidth) / 2, 32];
+    // Якорь — нижний кончик метки, на 36 px ниже центра значка.
     const top = $("mapFilters").offsetTop + $("mapFilters").offsetHeight;
-    const bottom = $("mcard").offsetHeight + 10;
-    return [0, (top - bottom) / 2 + 36];
+    return [0, (top + card.offsetTop - $("map").clientHeight) / 2 + 36];
   }
   const {top, bottom} = mapPadding();
   return [0, (top - bottom) / 2];
@@ -995,7 +999,7 @@ function drawMap(focusMe = false) {
     else noCoords.push(r);
   });
   MAP_ORDER = order;
-  $("tripFind").placeholder = $("mapbox").clientWidth < 370 ? "Найти заказ" : "ЦБ, адрес, телефон";
+  $("tripFind").placeholder = $("mapbox").clientWidth < 540 ? "Поиск" : "ЦБ, адрес, телефон";
   $("mapApply").hidden = $("tripOptions").hidden;
   $("mapApply").textContent = order.length ? `Показать на карте · ${order.length}` : "Вернуться к карте";
   $("mapbox").querySelector(".mleg").hidden = !order.length;
@@ -1008,7 +1012,7 @@ function drawMap(focusMe = false) {
   const count = plural(order.length, "точка", "точки", "точек");
   const empty = filtered ? "Нет подходящих заказов" : "Нет активных заказов";
   const title = order.length ? count : noCoords.length ? "Нет точек на карте" : empty;
-  const hint = noCoords.length ? `Без координат · ${noCoords.length}` + (deskMap() ? "" : " — в списке")
+  const hint = noCoords.length ? `Без координат · ${noCoords.length} — в списке`
     : order.length ? `Дальше · ${order[0].r.cb} · ${order[0].r.address || ""}`
     : filtered ? "Измените поиск или сбросьте фильтры" : "";
   const estimate = d && !d.road ? (info.data || !$("tripOptions").hidden ? "По прямой" : "Расчёт маршрута…") : "";
@@ -1033,8 +1037,10 @@ function drawMap(focusMe = false) {
   }
   $("mcard").classList.toggle("show", !!selected);
   $("msheet").dataset.state = selected ? "hide" : MS_STATE;
+  $("msheet").inert = !!selected;
+  $("mlist").inert = !!selected || MS_STATE !== "open";
   const style = $("mapbox").style;
-  style.setProperty("--peek", (deskMap() ? 16 : sheetPeek()) + "px");
+  style.setProperty("--peek", sheetPeek() + "px");
   if ($("tripOptions").hidden) style.setProperty("--map-tools", $("mapFilters").offsetHeight + "px");
   clearTimeout(routeTimer);
   if ($("tripOptions").hidden && info.key && !info.data) {
@@ -1075,7 +1081,12 @@ function drawMap(focusMe = false) {
 }
 
 // шторка остановок: нажатие на шапку — свернуть/развернуть, можно тянуть
-function setSheet(s) { MS_STATE = s; $("msheet").dataset.state = s; $("msheet").style.transform = ""; }
+function setSheet(s) {
+  MS_STATE = s;
+  $("msheet").dataset.state = s;
+  $("msheet").style.transform = "";
+  $("mlist").inert = s !== "open";
+}
 (() => {
   const sh = $("msheet"), head = sh.querySelector(".ms-head");
   let y0 = null, dy = 0, moved = false;
@@ -1579,6 +1590,7 @@ function updateTripResults() {
 }
 $("tripFind").addEventListener("input", updateTripResults);
 $("tripToggle").onclick = () => {
+  if (TAB === "map" && !SEL) setSheet("peek");
   setTripPanel($("tripOptions").hidden);
   draw();
 };
