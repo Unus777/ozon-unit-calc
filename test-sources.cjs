@@ -473,11 +473,11 @@ t("config.js: sourceMeta, sourceBadge, deliveryComment с src и eac_required", 
     assert.strictEqual(tag({posting: "1-1-1"}), '<span class="src oz">Алмалы Ozon</span>');
     assert.strictEqual(tag({posting: "DL-0001"}), '<span class="src dl">Дилер</span>');
   });
-  t("кеш: sw.js v69-map-glass и новые ?v=", () => {
+  t("кеш: sw.js v70-manager-map и новые ?v=", () => {
     const sw = read("sw.js");
-    assert.match(sw, /SW_VERSION = "v69-map-glass"/);
+    assert.match(sw, /SW_VERSION = "v70-manager-map"/);
     assert.match(sw, /config\.js\?v=56/);
-    for (const s of ["config.js?v=56", "style.css?v=60", "manager.css?v=19"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=56", "style.css?v=60", "manager.css?v=20"]) assert.ok(idx.includes(s), s);
     for (const s of ["config.js?v=56", "style.css?v=60"]) assert.ok(cr.includes(s), s);
   });
   console.log("test-sources: ok (" + n + " проверок)");
