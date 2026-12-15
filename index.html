@@ -53,7 +53,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
 <link rel="stylesheet" href="style.css?v=60">
-<link rel="stylesheet" href="manager.css?v=19">
+<link rel="stylesheet" href="manager.css?v=20">
 <style id="rubm2-css">/* ставки ₽/м² и флаг маржи — здесь, чтобы не трогать style.css/manager.css (их версия закреплена тестами и courier.html) */
 .m-ratesform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .m-ratesform label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
@@ -156,6 +156,15 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   <div id="ownerDash"></div>
   <section id="omapBox" class="m-mappane">
   <div class="m-mapbar">
+    <div id="mapSearch" class="om-full">
+      <div class="om-tools">
+        <label><span data-ic="search"></span><input type="search" id="omFind" aria-label="Найти заказ на карте" placeholder="ЦБ, адрес, телефон" autocomplete="off" enterkeyhint="search"></label>
+        <button type="button" id="omToggle" aria-expanded="false" aria-controls="omOptions"><svg viewBox="0 0 24 24" class="ic" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></svg>Фильтры<span id="omQty" hidden></span></button>
+      </div>
+      <div id="omOptions" hidden></div>
+      <div id="omSummary" hidden><span id="omFound" role="status"></span><button type="button" id="omClear" aria-label="Сбросить фильтры карты">Сбросить</button></div>
+      <button type="button" id="omApply" hidden>Показать на карте</button>
+    </div>
       <div class="m-cchips" id="mapCouriers"></div>
       <div class="m-mapmeta"><span id="omapMeta"></span><span class="m-legend" id="legend"></span></div>
   </div>
@@ -172,6 +181,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
     </div>
   </div>
     <div class="m-mapfoot">
+      <button type="button" class="om-full" id="omExpand" aria-expanded="false" aria-controls="mstops"><span><b id="omTotal"></b><small id="omHint"></small></span><span data-ic="chev"></span></button>
       <div class="m-stops" id="mstops"></div>
     </div>
 </section>
@@ -684,10 +694,9 @@ $("find").addEventListener("input", () => {
 });
 
 const CLS = {red: "c-r", yellow: "c-a", green: "c-g"};
-let OMAP = null, OMAP_P = null, OPINS = [], OME = null, OMAP_KEY = "", ROUTE_KEY = "";
+let OMAP = null, OMAP_P = null, OPINS = [], OME = null, OMAP_KEY = "";
 const OLIB = {js: "https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js", jsSri: "sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp",
   css: "https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css", cssSri: "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"};
-const WIDE = () => matchMedia("(min-width: 1180px)").matches;
 const REDUCED = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- мелкие помощники карточек ----------
@@ -731,12 +740,69 @@ function cardState(p) {
 
 // ---------- карта: все курьеры своими цветами, точки заказов и маршруты по курьерам (без точки склада) ----------
 let WHERE = [], CPINS = [], MAPF = "all", ROUTE_KEYS = {};
-function ownerStops() {
-  const today = todayStr(), list = courierList();
-  return Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && (r.status === "Новый" || r.status === "Согласован")
-    && r.lat && r.lon && isFinite(+r.lat) && isFinite(+r.lon) && (!r.date || r.date === today))
-    .map(r => ({r, ll: [+r.lat, +r.lon], cid: cidOfRow(r, list)}))
-    .filter(x => x.cid && (MAPF === "all" || x.cid === MAPF));
+const omDefaults = {day:"route", source:"all", state:"all", kind:"all", courier:"all", q:""};
+let omFilter = {...omDefaults}, omRevision = 0, omRiders = null, omSearchAll = false;
+function omPoint(lat, lon) {
+  if (!String(lat ?? "").trim() || !String(lon ?? "").trim()) return null;
+  return Math.abs(+lat) <= 90 && Math.abs(+lon) <= 180 && (+lat || +lon) ? [+lat, +lon] : null;
+}
+function omRows(list) {
+  const today = todayIso(), tomorrow = addDaysIso(today, 1);
+  const orders = new Map(ORDERS.map(p => [p.posting_number, p]));
+  const rows = [];
+  function add(r, p, type) {
+    const id = r?.posting || p.posting_number, a = p?.customer?.address;
+    const cid = r && isAssigned(r) ? cidOfRow(r, list) : "";
+    const courier = list.find(c => c.id === cid);
+    const ll = omPoint(r?.lat, r?.lon) || omPoint(a?.latitude, a?.longitude);
+    const ret = isReturnRow(r);
+    const source = isDealerRow(r) ? "dealer" : ret ? srcOfPosting(returnOf(r).of) : srcOfPosting(id, p);
+    const date = type === "done" ? today : dayIso(r?.date);
+    const day = !date ? "none" : date === today ? "today" : date < today ? "past" : date === tomorrow ? "tomorrow" : "later";
+    const state = [type];
+    if (type === "work") {
+      const notes = courierNotes(r.courier_comment);
+      state.push(agreementOf(r) || r.status === "Согласован" ? "agreed" : "wait");
+      if (notes.onsite) state.push("here");
+      else if (notes.enroute) state.push("moving");
+    }
+    const kind = [ret && "ret", r && dealerCash(r) && "cash"];
+    rows.push({id, r, p, type, cid, ll, address:r?.address || a?.address_tail || a?.city || "",
+      facets:{day:[day, ...(!date || date === today ? ["route"] : []), ...(date > today ? ["ahead"] : [])],
+        source:[source], courier:[courier?.id || "none"], state, kind}});
+  }
+  for (const r of allKnownRows()) {
+    const p = orders.get(r.posting);
+    if (isFbsSheetRow(r) || (p && (isFbs(p) || p.status === "cancelled"))) continue;
+    if (r.status === "Доставлен") {
+      const day = dayIso(r.delivered_at);
+      if (day === today || (!day && String(r.delivered_at || "").slice(0,5) === todayStr().slice(0,5))) add(r,p,"done");
+    } else if (isLiveRow(r) && p?.status !== "delivered") {
+      const assigned = isAssigned(r) && list.some(c => c.id === cidOfRow(r,list));
+      add(r, p, assigned ? "work" : "send");
+    }
+  }
+  for (const p of orders.values()) {
+    if (!isFbs(p) && otabCategory(p) === "new" && ["ship","way"].includes(stage(p.status)[0])) add(null,p,"send");
+  }
+  return rows;
+}
+function omChoices(list) {
+  return {
+    day:["Дата доставки",{route:"Сегодня и без даты", all:"Все даты", today:"Сегодня", tomorrow:"Завтра", none:"Без даты", past:"Просрочены", ahead:"Впереди", later:"С послезавтра"}],
+    courier:["Курьер",{all:"Все", ...Object.fromEntries(list.map(c => [c.id,c.name])), none:"Без курьера"}],
+    source:["Магазин",{all:"Все", ...Object.fromEntries(Object.entries(SOURCES).map(([id,s]) => [id,s.label]))}],
+    state:["Статус",{all:"Все", work:"У курьера", agreed:"Согласованы", wait:"Не согласованы", moving:"В пути", here:"На месте", send:"Ждут отправки", done:"Доставлены сегодня"}],
+    kind:["Особенности",{all:"Все", cash:"Наличные", ret:"Возвраты"}]
+  };
+}
+function omSelect(rows, filter) {
+  const matches = orderMatcher(filter.q);
+  const found = filter.q ? rows.filter(x => matches(x.r || {}, x.p)) : rows;
+  const pass = (x, except) => Object.keys(x.facets).every(k =>
+    k === except || filter[k] === "all" || x.facets[k].includes(filter[k]));
+  return {visible:found.filter(x => pass(x)), count:(key,value) => found.filter(x =>
+    pass(x,key) && (value === "all" || x.facets[key].includes(value))).length};
 }
 function nearestStops(points, start) {
   const left = points.slice(), out = [];
@@ -754,19 +820,25 @@ function courierLL(cid) {
   return l && l.lat != null && l.lng != null && mskDay(l.ts) === mskDay(Date.now()) ? [+l.lat, +l.lng] : null;
 }
 function mapPoints() {
-  const today = todayStr(), list = courierList(), raw = ownerStops();
-  const groups = list.filter(c => MAPF === "all" || c.id === MAPF).map(c => {
-    const mine = raw.filter(x => x.cid === c.id), start = courierLL(c.id);
-    return {c, start, stops: nearestStops(mine, start || OME || (mine[0] && mine[0].ll) || [55.75, 37.62])};
+  const list = courierList(), rows = omRows(list);
+  const full = document.body.dataset.view === "map";
+  const filter = full ? {...omFilter,courier:MAPF} : {...omDefaults,source:SF,courier:CF,q:FIND};
+  const {visible, count} = omSelect(rows,filter);
+  const shown = new Set(visible);
+  const filtered = Object.keys(omDefaults).some(k => k !== "courier" && filter[k] !== omDefaults[k]);
+  const riders = filtered ? new Set(visible.map(x => x.cid).filter(Boolean)) : null;
+  const groups = list.filter(c => filter.courier === "all" || c.id === filter.courier).map(c => {
+    const start = courierLL(c.id);
+    const mine = rows.filter(x => x.type === "work" && x.cid === c.id && x.ll &&
+      (filter.day === "all" || x.facets.day.includes(filter.day)));
+    const ordered = nearestStops(mine, start || OME || mine[0]?.ll);
+    return {c, start, stops:ordered.flatMap((x,i) => shown.has(x) ? [{...x,n:i+1}] : [])};
   });
   const stops = groups.flatMap(g => g.stops);
-  const toSend = MAPF !== "all" ? [] : (ORDERS || []).filter(p => !isFbs(p) && otabCategory(p) === "new" && ["ship", "way"].includes(stage(p.status)[0])).map(p => {
-    const a = (p.customer || {}).address || {};
-    return a.latitude && a.longitude && isFinite(+a.latitude) ? {p, ll: [+a.latitude, +a.longitude]} : null;
-  }).filter(Boolean);
-  const done = Object.values(DELIV).filter(r => r && !isFbsSheetRow(r) && r.status === "Доставлен" && String(r.delivered_at || "").includes(today.slice(0, 5))
-    && r.lat && r.lon && isFinite(+r.lat)).map(r => ({r, ll: [+r.lat, +r.lon], cid: cidOfRow(r, list)})).filter(x => MAPF === "all" || x.cid === MAPF);
-  return {groups, stops, toSend, done};
+  const toSend = visible.filter(x => x.type === "send" && x.ll);
+  const done = visible.filter(x => x.type === "done" && x.ll);
+  const missing = visible.filter(x => !x.ll);
+  return {groups, stops, toSend, done, missing, count, filter, visible, riders, total:rows.length};
 }
 const mapVisible = () => ["map", "orders"].includes(document.body.dataset.view);
 function pinEl(kind, label, title, big, color) {
@@ -783,6 +855,7 @@ function openByPosting(posting) {
   if (isReturnPosting(posting)) { showReturn(posting); return; }
   const idx = ORDERS.findIndex(p => p.posting_number === posting);
   if (idx >= 0) openSheet(idx);
+  else toast("В списке нет этого отправления. Обновите заказы.");
 }
 function ensureRoute(id, color) {
   const src = "route-" + id;
@@ -802,28 +875,90 @@ function ensureTrack(id, color) {
     paint: {"line-color": color, "line-width": 3, "line-opacity": .7, "line-dasharray": [1.5, 1.8]}});
   return src;
 }
-function drawOwnerMap() {
+function omPanel(open) {
+  $("omToggle").setAttribute("aria-expanded", String(open));
+  $("omOptions").hidden = $("omApply").hidden = !open;
+  if (open) omList(false);
+}
+function omList(open) {
+  $("omExpand").setAttribute("aria-expanded", String(open));
+  if (open) omPanel(false);
+}
+function omReset(preset = {}) {
+  omSearchAll = false;
+  omFilter = {...omDefaults, ...preset};
+  MAPF = omFilter.courier;
+  $("omFind").value = omFilter.q;
+}
+function omRenderFilters(m, list) {
+  const options = $("omOptions"), groups = omChoices(list);
+  const active = Object.keys(groups).filter(key => m.filter[key] !== omDefaults[key]);
+  const labels = active.map(key => groups[key][1][m.filter[key]]);
+  $("omQty").hidden = !active.length;
+  $("omQty").textContent = active.length;
+  $("omSummary").hidden = !active.length && !m.filter.q;
+  $("omFound").textContent = [`Показано ${m.visible.length} из ${m.total}`, ...labels].join(" · ");
+  $("omFound").title = $("omFound").textContent;
+  $("omApply").textContent = `Показать на карте · ${m.visible.length - m.missing.length}`;
+  if (options.hidden) return;
+  const focused = options.contains(document.activeElement) ? document.activeElement.dataset : null;
+  options.innerHTML = Object.entries(groups).map(([key,[label,choices]]) =>
+    `<div role="group" aria-label="${label}"><b>${label}</b>` + Object.entries(choices).map(([val,title]) =>
+      `<button type="button" data-om-key="${key}" data-om-val="${e(val)}" aria-pressed="${m.filter[key] === val}">${e(title)}<small>${m.count(key,val)}</small></button>`
+    ).join("") + "</div>").join("");
+  if (focused) Array.from(options.querySelectorAll("button")).find(b =>
+    b.dataset.omKey === focused.omKey && b.dataset.omVal === focused.omVal)?.focus({preventScroll:true});
+}
+function omStop(x, many) {
+  const {r, type, address, id, ll, cid, n} = x;
+  const c = cid && cById(cid), ret = isReturnRow(r);
+  const cls = type !== "work" ? type : ret ? "ret" : agreementOf(r) || r.status === "Согласован" ? "ok" : "wait";
+  const icon = !ll ? "—" : type === "send" ? ic("send","s") : type === "done" ? ic("check","s") : n;
+  const detail = [!ll && "Без координат",many && c && c.name, SOURCES[x.facets.source[0]]?.label,
+    type === "send" ? (r ? "Без курьера" : "Ждёт отправки") : type === "done" ? "Доставлен" : whenLine(r,deliveryDetails(r.comment),agreementOf(r))];
+  return `<button type="button" class="m-stop" data-flyto="${e(id)}" style="--cc:${e(c?.color || "#475569")}"><span class="m-stop-n ${c && many ? "cc" : ""} ${cls}">${icon}</span>` +
+    `<span class="m-stop-t"><b>${ret ? "Возврат · " : ""}${e(r?.cb || id)} · ${e(address || "Адрес уточняется")}</b><small>${e(detail.filter(Boolean).join(" · "))}</small></span></button>`;
+}
+function drawOwnerMap(focusMe = false) {
   if (!$("omapBox") || !mapVisible() || !$("app") || $("app").hidden) return;
-  const {groups, stops, toSend, done} = mapPoints();
+  const full = document.body.dataset.view === "map";
   const list = courierList(), many = list.length > 1;
-  const lls = groups.flatMap(g => (g.start ? [g.start] : []).concat(g.stops.map(p => p.ll)));
-  const all = lls.concat(toSend.map(x => x.ll), done.map(x => x.ll));
-  const who = MAPF !== "all" ? courierGen(courierName0(MAPF)) : many ? "курьеров" : courierGen(mainCourier());
-  const undated = stops.filter(({r}) => !r.date).length;
+  if (MAPF !== "all" && MAPF !== "none" && !cById(MAPF)) MAPF = "all";
+  const revision = ++omRevision;
+  const m = mapPoints(), {groups,stops,toSend,done,missing,visible,filter} = m;
+  const all = visible.filter(x => x.ll).map(x => x.ll);
+  const selected = filter.courier;
+  omRiders = m.riders;
+  const label = plural(all.length,"точка","точки","точек");
+  const undated = stops.filter(x => !x.r.date).length;
+  const who = selected !== "all" && selected !== "none" ? courierGen(courierName0(selected)) : many ? "курьеров" : courierGen(mainCourier());
   $("omapMeta").textContent = `Остановки у ${who}: сегодня ${stops.length - undated} · без даты ${undated}`;
-  const cnt = id => ownerStopsAll().filter(x => x.cid === id).length;
-  $("legend").innerHTML = (many ? `<span class="m-cleg" role="group" aria-label="Курьеры на карте"><button type="button" data-mapf="all" aria-pressed="${MAPF === "all"}">Все</button>${list.filter(c => c.active !== false || cnt(c.id)).map(c =>
-    `<button type="button" data-mapf="${e(c.id)}" aria-pressed="${MAPF === c.id}" style="--cc:${e(c.color)}"><i></i>${e(c.name)}<em>${cnt(c.id)}</em></button>`).join("")}</span>` : "")
-    + [["ok", "Согласован"], ["wait", "Не согласован"], ["ret", "Возврат", stops.filter(x => isReturnRow(x.r)).length], ["send", "Ждёт отправки", toSend.length], ["done", "Доставлен", done.length]]
-    .filter(x => x[2] !== 0).map(([k, t]) => `<span><i class="lg lg-${k}"></i>${t}</span>`).join("");
+  const cnt = id => m.count("courier",id);
+  $("legend").innerHTML = (many ? `<span class="m-cleg" role="group" aria-label="Курьеры на карте"><button type="button" data-mapf="all" aria-pressed="${selected === "all"}">Все</button>${list.filter(c => c.active !== false || cnt(c.id)).map(c =>
+    `<button type="button" data-mapf="${e(c.id)}" aria-pressed="${selected === c.id}" style="--cc:${e(c.color)}"><i></i>${e(c.name)}<em>${cnt(c.id)}</em></button>`).join("")}</span>` : "")
+    + [["ok", "Согласован",stops.length], ["wait","Не согласован",stops.length], ["ret","Возврат",stops.filter(x => isReturnRow(x.r)).length], ["send","Ждёт отправки",toSend.length], ["done","Доставлен",done.length]]
+    .filter(x => x[2]).map(([k,t]) => `<span><i class="lg lg-${k}"></i>${t}</span>`).join("");
   const go = $("omapGo"), single = groups.filter(g => g.stops.length);
   go.hidden = single.length !== 1;
-  if (single.length === 1) go.href = `https://yandex.ru/maps/?rtext=${(single[0].start ? [single[0].start] : []).concat(single[0].stops.map(p => p.ll)).map(p => p.join(",")).join("~")}&rtt=auto`;
-  $("mstops").innerHTML = groups.map(g => g.stops.map(({r}, i) => `<button type="button" class="m-stop" data-flyto="${e(r.posting)}" style="--cc:${e(g.c.color)}"><span class="m-stop-n cc ${isReturnRow(r) ? "ret" : agreementOf(r) || r.status === "Согласован" ? "ok" : "wait"}">${isReturnRow(r) ? ic("ret", "s") : i + 1}</span>` +
-    `<span class="m-stop-t"><b>${isReturnRow(r) ? "Возврат · " : ""}${e(r.cb || "—")} · ${e(addrParts(r.address)[0])}</b><small>${many ? `<i class="m-cdot" style="--cc:${e(g.c.color)}"></i>${e(g.c.name)} · ` : ""}${e(whenLine(r, deliveryDetails(r.comment), agreementOf(r)))}</small></span></button>`).join("")).join("")
-    + toSend.map(({p}) => `<button type="button" class="m-stop" data-flyto="${e(p.posting_number)}"><span class="m-stop-n send">${ic("send", "s")}</span>` +
-    `<span class="m-stop-t"><b>Ждёт отправки · ${e(addrParts((p.customer || {}).address?.address_tail)[0])}</b><small>${e(fmtLine(p))}</small></span></button>`).join("");
-  const key = MAPF + ":" + stops.map(p => p.r.posting).join("|") + "/" + toSend.length + "/" + done.length + (OME ? ":me" : "");
+  if (go.hidden) go.removeAttribute("href");
+  else {
+    const g = single[0];
+    go.href = `https://yandex.ru/maps/?rtext=${g.start ? g.start.join(",") : ""}~${g.stops.map(p => p.ll.join(",")).join("~")}&rtt=auto`;
+  }
+  if (full) {
+    $("omFind").placeholder = $("omap").clientWidth < 500 ? "Поиск" : "ЦБ, адрес, телефон";
+    omRenderFilters(m, list);
+  }
+  $("omTotal").textContent = !visible.length ? "Нет подходящих заказов" : !all.length ? "Нет точек на карте"
+    : stops.length === all.length ? `Маршрут · ${label}` : `${label} · у курьеров ${stops.length}`;
+  $("omHint").textContent = !visible.length ? "Измените поиск или фильтры" : [
+    missing.length && `Без координат · ${missing.length}`, toSend.length && `К отправке · ${toSend.length}`,
+    done.length && `Доставлены · ${done.length}`, undated && `Без даты · ${undated}`
+  ].filter(Boolean).join(" · ") || "Остановки маршрута";
+  $("omExpand").disabled = !visible.length;
+  if (!visible.length) omList(false);
+  $("mstops").innerHTML = [...stops,...toSend,...done,...missing].map(x => omStop(x,many)).join("");
+  const key = JSON.stringify([full, selected, all, OME, $("omap").clientWidth, $("omap").clientHeight, $("omSummary").hidden]);
   const paint = () => {
     OPINS.forEach(m => m.remove());
     OPINS = [];
@@ -832,30 +967,28 @@ function drawOwnerMap() {
       OPINS.push(new maplibregl.Marker({element: el, anchor: "center"}).setLngLat([ll[1], ll[0]]).addTo(OMAP));
     };
     done.forEach(({r, ll}) => add(pinEl("done", ic("check", "s"), `${r.cb} · доставлен · ${r.address}`), ll, r.posting));
-    toSend.forEach(({p, ll}) => add(pinEl("send", "!", `Ждёт отправки · ${(p.customer || {}).address?.address_tail || ""}`), ll, p.posting_number));
-    groups.forEach(g => g.stops.forEach(({r, ll}, i) => add(isReturnRow(r) ? pinEl("ret", ic("ret", "s"), `${g.c.name} · ${i + 1}. ВОЗВРАТ ${r.cb} · ${r.address}`, i === 0, many && g.c.color)
-      : pinEl(agreementOf(r) || r.status === "Согласован" ? "ok" : "wait", i + 1, `${g.c.name} · ${i + 1}. ${r.cb} · ${r.address}`, i === 0, many && g.c.color), ll, r.posting)));
+    toSend.forEach(x => add(pinEl("send", "!", `Ждёт отправки · ${x.address}`), x.ll, x.id));
+    groups.forEach(g => g.stops.forEach(({r,ll,n},i) => {
+      const ret = isReturnRow(r), kind = ret ? "ret" : agreementOf(r) || r.status === "Согласован" ? "ok" : "wait";
+      add(pinEl(kind, n, `${g.c.name} · ${n}. ${ret ? "Возврат " : ""}${r.cb} · ${r.address}`, i === 0, many && g.c.color), ll, r.posting);
+    }));
     if (OME) {
       const me = document.createElement("div");
       me.className = "me-w"; me.innerHTML = '<div class="me"><i></i></div>';
       OPINS.push(new maplibregl.Marker({element: me, anchor: "center"}).setLngLat([OME[1], OME[0]]).addTo(OMAP));
     }
-    if (key !== OMAP_KEY) { OMAP_KEY = key; fitAll(all); }
+    if (focusMe && OME) {
+      OMAP_KEY = key;
+      OMAP.easeTo({center:[OME[1],OME[0]],zoom:13,duration:REDUCED() ? 0 : 480});
+    } else if (key !== OMAP_KEY && $("omOptions").hidden) { OMAP_KEY = key; fitAll(all); }
     const acc = getComputedStyle(document.body).getPropertyValue("--route").trim() || "#2F5BEA";
     list.forEach(c => {
       const g = groups.find(x => x.c.id === c.id), src = ensureRoute(c.id, many ? c.color : acc);
       const pts = g && g.stops.length ? (g.start ? [g.start] : []).concat(g.stops.map(p => p.ll)) : [];
-      const rkey = pts.map(p => p.map(x => (+x).toFixed(3)).join(",")).join(";");
+      const rkey = JSON.stringify(pts);
       if (rkey === ROUTE_KEYS[c.id]) return;
       ROUTE_KEYS[c.id] = rkey;
-      if (pts.length < 2) { OMAP.getSource(src)?.setData({type: "FeatureCollection", features: []}); return; }
-      const path = pts.map(p => `${(+p[1]).toFixed(6)},${(+p[0]).toFixed(6)}`).join(";");
-      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
-      fetch(`https://router.project-osrm.org/route/v1/driving/${path}?overview=full&geometries=geojson`, {signal: ctl.signal})
-        .then(r => r.json()).then(j => {
-          const line = j && j.routes && j.routes[0] && j.routes[0].geometry;
-          paintRoute(OMAP, src, line ? line.coordinates : pts.map(p => [p[1], p[0]]));
-        }).catch(() => paintRoute(OMAP, src, pts.map(p => [p[1], p[0]]))).finally(() => clearTimeout(timer));
+      omRoute(src, pts);
     });
   };
   const boot = OMAP_P || (OMAP_P = (async () => {
@@ -866,28 +999,99 @@ function drawOwnerMap() {
       document.head.append(css, js);
     });
     const dark = document.documentElement.dataset.theme && document.documentElement.dataset.theme !== "auto" ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-    OMAP = new maplibregl.Map({container: "omap", style: `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`,
+    const style = await (await fetch(`https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`)).json();
+    // Как у курьера, выводим одно название вместо дублирования на двух языках.
+    for (const layer of style.layers) {
+      const layout = layer.layout;
+      if (layout?.["text-field"] && JSON.stringify(layout["text-field"]).includes("name")) {
+        layout["text-field"] = ["coalesce",["get","name:ru"],["get","name"]];
+      }
+    }
+    OMAP = new maplibregl.Map({container: "omap", style,
       center: [37.62, 55.75], zoom: 9, attributionControl: false, dragRotate: false, pitchWithRotate: false});
-    OMAP.addControl(new maplibregl.NavigationControl({showCompass: false}), "bottom-right");
+    OMAP.on("click", () => {
+      const open = !$("omOptions").hidden;
+      omPanel(false); omList(false);
+      if (open) drawOwnerMap();
+    });
     await new Promise(ok => OMAP.once("load", ok));
     ROUTE_KEYS = {};
     $("omapLoad").classList.add("out");
   })().catch(err => { OMAP_P = null; $("omapLoad").innerHTML = `<b>${e(err.message || "Карта не загрузилась")}</b>`; }));
-  boot.then(() => { if (OMAP) { OMAP.resize(); paint(); drawCouriersLive(); } }).catch(() => {});
+  boot.then(() => {
+    if (OMAP && revision === omRevision && mapVisible()) {
+      OMAP.resize(); drawCouriersLive(); paint();
+    }
+  }).catch(err => console.error("Ошибка отрисовки карты", err));
 }
-function ownerStopsAll() { const f = MAPF; MAPF = "all"; try { return ownerStops(); } finally { MAPF = f; } }
+// При смене выборки отменяем запрос и оставшиеся кадры только этого курьера.
+const omRoutes = new Map();
+function omRoute(src, pts) {
+  omRoutes.get(src)?.abort();
+  const ctl = new AbortController();
+  omRoutes.set(src,ctl);
+  const layer = OMAP.getSource(src);
+  layer.setData({type:"FeatureCollection",features:[]});
+  if (pts.length < 2) return;
+  const coords = pts.map(([lat,lon]) => [lon,lat]);
+  const send = line => {
+    if (ctl.signal.aborted) return;
+    const paint = coordinates => layer.setData({type:"Feature",properties:{},geometry:{type:"LineString",coordinates}});
+    if (REDUCED() || line.length < 3) return paint(line);
+    const start = performance.now();
+    const distances = [0];
+    for (let i=1;i<line.length;i++) {
+      const [x,y] = line[i], [a,b] = line[i-1];
+      distances.push(distances[i-1] + Math.hypot((x-a)*Math.cos(y*Math.PI/180), y-b));
+    }
+    const total = distances[distances.length-1];
+    let i = 1;
+    function frame(now) {
+      if (ctl.signal.aborted) return;
+      const t = Math.min(1,Math.max(0,(now-start)/720));
+      if (t === 1 || !total || !mapVisible()) return paint(line);
+      const at = total*t*(2-t);
+      while (i<line.length-1 && distances[i]<=at) i++;
+      const f = (at-distances[i-1])/(distances[i]-distances[i-1] || 1);
+      paint([...line.slice(0,i),line[i-1].map((v,k) => v + (line[i][k]-v)*f)]);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  };
+  const delay = setTimeout(async () => {
+    const timeout = setTimeout(() => {
+      if (ctl.signal.aborted) return;
+      ctl.abort();
+      layer.setData({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:coords}});
+    },6000);
+    try {
+      const path = coords.map(p => p.map(v => v.toFixed(6)).join(",")).join(";");
+      const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${path}?overview=full&geometries=geojson`,{signal:ctl.signal});
+      const line = (await res.json()).routes?.[0]?.geometry?.coordinates;
+      send(line?.length > 1 ? line : coords);
+    } catch { send(coords); }
+    finally { clearTimeout(timeout); }
+  },200);
+  ctl.signal.addEventListener("abort", () => clearTimeout(delay), {once:true});
+}
 function fitAll(all) {
   if (!OMAP) return;
-  const pts = all.concat(courierList().filter(c => MAPF === "all" || c.id === MAPF).map(c => courierLL(c.id)).filter(Boolean));
-  const duration = REDUCED() ? 0 : 700;
-  const full = document.body.dataset.view === "map" || WIDE();
-  const pad = !full ? {top: 64, bottom: 24, left: 24, right: 24} : WIDE() && document.body.dataset.view !== "map" ? {top: 80, bottom: 160, left: 48, right: 72} : {top: 90, bottom: 170, left: 40, right: 72};
-  if (!pts.length) OMAP.flyTo({center: [37.62, 55.75], zoom: 9, duration});
-  else if (pts.length < 2) OMAP.flyTo({center: [pts[0][1], pts[0][0]], zoom: 12, duration});
+  const full = document.body.dataset.view === "map", selected = full ? MAPF : CF;
+  const riders = courierList().filter(c => (selected === "all" || c.id === selected) && (!omRiders || omRiders.has(c.id)));
+  const pts = all.concat(riders.map(c => courierLL(c.id)).filter(Boolean));
+  const duration = REDUCED() ? 0 : 480;
+  if (!pts.length) { OMAP.stop(); return; }
+  const h = $("omap").clientHeight;
+  const controls = Math.max($("mapCouriers").getBoundingClientRect().bottom, $("mapSearch").getBoundingClientRect().bottom);
+  const top = full ? Math.min(controls + 40,h*.42) : 34;
+  const bottom = full ? Math.min(h - $("omExpand").getBoundingClientRect().top + 32,h*.42) : 34;
+  const left = pts.length > all.length ? Math.min(88,$("omap").clientWidth*.23) : 34;
+  const pad = {top,bottom,left,right:Math.min(88,$("omap").clientWidth*.25)};
+  if (pts.length === 1) OMAP.easeTo({center: [pts[0][1], pts[0][0]], offset:[(pad.left-pad.right)/2,(top-bottom)/2],zoom:12,duration});
   else {
     const b = new maplibregl.LngLatBounds();
-    pts.forEach(p => b.extend([p[1], p[0]]));
-    OMAP.fitBounds(b, {padding: pad, maxZoom: 13, duration});
+    pts.forEach(p => b.extend([p[1],p[0]]));
+    OMAP.fitBounds(b,{padding:pad,linear:true,maxZoom:13,duration});
   }
 }
 const isOnline = latest => !!(latest && latest.ts && Date.now() - latest.ts < 3 * 60e3);
@@ -895,6 +1099,7 @@ const seenShort = latest => !latest || !latest.ts ? "нет связи" : isOnli
 // Верхняя плашка, чипы курьеров на карте и их метки с треком за сегодня
 function drawCouriersLive() {
   const list = courierList().filter(c => c.active !== false || whereOf(c.id)), now = Date.now();
+  const selected = document.body.dataset.view === "map" ? MAPF : CF;
   const rows = Object.values(DELIV || {}), today = todayStr();
   const on = list.filter(c => isOnline((whereOf(c.id) || {}).latest));
   if ($("presenceTxt")) {
@@ -904,13 +1109,13 @@ function drawCouriersLive() {
   }
   if ($("mapCouriers")) $("mapCouriers").innerHTML = list.map(c => {
     const l = (whereOf(c.id) || {}).latest, o = isOnline(l), fr = geoFresh(l, now), act = courierActivity(rows, c.id, list, today);
-    return `<button type="button" class="m-rchip gf-${fr.level}${MAPF === c.id ? " sel" : ""}" data-cfly="${e(c.id)}" aria-label="Показать ${e(c.name)} на карте. ${e(fr.stamp)}. ${e(act.text)}" style="--cc:${e(c.color)}"><span class="m-ava sm cc ${o ? "on" : ""}">${e(c.name.slice(0, 1))}</span><span><b>${e(c.name)}</b><small class="gf-line">${geoDotHtml(fr.level)}${e(fr.stamp)}</small><small class="gf-act ${act.kind}">${e(act.text)}</small></span></button>`;
+    return `<button type="button" class="m-rchip gf-${fr.level}${selected === c.id ? " sel" : ""}" data-cfly="${e(c.id)}" aria-label="Показать ${e(c.name)} на карте. ${e(fr.stamp)}. ${e(act.text)}" style="--cc:${e(c.color)}"><span class="m-ava sm cc ${o ? "on" : ""}">${e(c.name.slice(0, 1))}</span><span><b>${e(c.name)}</b><small class="gf-line">${geoDotHtml(fr.level)}${e(fr.stamp)}</small><small class="gf-act ${act.kind}">${e(act.text)}</small></span></button>`;
   }).join("");
   if (!OMAP || !OMAP.getSource) return;
   CPINS.forEach(m => m.remove());
   CPINS = [];
   courierList().forEach(c => {
-    const w = whereOf(c.id) || {}, latest = w.latest, o = isOnline(latest), show = MAPF === "all" || MAPF === c.id;
+    const w = whereOf(c.id) || {}, latest = w.latest, o = isOnline(latest), show = (selected === "all" || selected === c.id) && (!omRiders || omRiders.has(c.id));
     const fr = geoFresh(latest, now), act = courierActivity(rows, c.id, courierList(), today);
     const track = show ? todayTrack(w.track || [], now).map(p => [p.lng, p.lat]) : [];
     const src = OMAP.getSource(ensureTrack(c.id, c.color));
@@ -941,22 +1146,51 @@ $("omapMe").onclick = () => {
   if (!navigator.geolocation) { toast("Геопозиция недоступна", true); return; }
   navigator.geolocation.getCurrentPosition(p => {
     OME = [p.coords.latitude, p.coords.longitude];
-    OMAP_KEY = "";
-    drawOwnerMap();
-    if (OMAP) OMAP.flyTo({center: [OME[1], OME[0]], zoom: 13, duration: REDUCED() ? 0 : 600});
+    drawOwnerMap(true);
   }, () => toast("Нет доступа к геопозиции", true), {enableHighAccuracy: true, timeout: 10000});
 };
-$("omapFit").onclick = () => { const m = mapPoints(); fitAll(m.stops.map(x => x.ll).concat(m.toSend.map(x => x.ll), m.done.map(x => x.ll))); };
+$("omapFit").onclick = () => {
+  omPanel(false); omList(false);
+  fitAll(mapPoints().visible.filter(x => x.ll).map(x => x.ll));
+};
+$("omFind").oninput = () => {
+  const query = $("omFind").value.trim();
+  // Поиск из стандартного рейса охватывает будущие доставки. Явный выбор даты сохраняем.
+  if (query && !omFilter.q && omFilter.day === "route") {
+    omSearchAll = true;
+    omFilter.day = "all";
+  } else if (!query && omSearchAll) {
+    omFilter.day = "route";
+    omSearchAll = false;
+  }
+  omFilter.q = query;
+  omList(false);
+  drawOwnerMap();
+};
+$("omToggle").onclick = () => { omPanel($("omOptions").hidden); drawOwnerMap(); };
+$("omApply").onclick = () => { omPanel(false); OMAP_KEY = ""; drawOwnerMap(); };
+$("omClear").onclick = () => { omReset(); omPanel(false); omList(false); drawOwnerMap(); };
+$("omExpand").onclick = () => omList($("omExpand").getAttribute("aria-expanded") !== "true");
+$("omOptions").onclick = ev => {
+  const btn = ev.target.closest("[data-om-key]");
+  if (!btn) return;
+  const {omKey:key,omVal:val} = btn.dataset;
+  if (key === "day") omSearchAll = false;
+  if (key === "courier") MAPF = MAPF === val ? "all" : val;
+  else omFilter[key] = omFilter[key] === val ? omDefaults[key] : val;
+  drawOwnerMap();
+};
 document.addEventListener("click", ev => {
-  const f = ev.target.closest && ev.target.closest("[data-mapf]");
-  if (f) { MAPF = f.dataset.mapf; OMAP_KEY = ""; drawOwnerMap(); drawCouriersLive(); return; }
-  const b = ev.target.closest && ev.target.closest("[data-cfly]");
-  if (!b) return;
-  const id = b.dataset.cfly, c = courierList().find(x => x.id === id), l = (whereOf(id) || {}).latest;
-  if (courierList().length > 1) { MAPF = MAPF === id ? "all" : id; OMAP_KEY = ""; drawOwnerMap(); drawCouriersLive(); }
-  const ll = courierLL(id) || (l && l.lat != null ? [l.lat, l.lng] : null);
-  if (ll && OMAP) OMAP.flyTo({center: [ll[1], ll[0]], zoom: 13, duration: REDUCED() ? 0 : 600});
-  else if (!ll && courierList().length < 2) toast(`${c ? c.name : "Курьер"} ещё не передавал местоположение`);
+  const btn = ev.target.closest?.("[data-mapf],[data-cfly]");
+  if (!btn) return;
+  const full = document.body.dataset.view === "map", selected = full ? MAPF : CF;
+  const id = btn.dataset.mapf || btn.dataset.cfly;
+  const next = selected === id ? "all" : id;
+  if (full) {
+    MAPF = next; omList(false); drawOwnerMap();
+  } else {
+    CF = next; drawOrders(true);
+  }
 });
 addEventListener("resize", () => { if (mapVisible()) { drawOwnerMap(); OMAP && OMAP.resize(); } });
 // v60: полоса курьеров над картой меняет высоту полотна — подгоняем карту
@@ -1489,7 +1723,7 @@ document.addEventListener("click", async ev => {
   ev.preventDefault(); ev.stopPropagation();
   const ds = t.dataset, posting = ds.retmake || ds.retshow || ds.retaccept || ds.retremind || ds.retcancel || ds.retmap;
   if (ds.retshow) { showReturn(posting); return; }
-  if (ds.retmap) { setView?.("map"); setTimeout(() => { const r = DELIV[posting]; if (OMAP && r) OMAP.flyTo({center: [+r.lon, +r.lat], zoom: 14}); }, 200); return; }
+  if (ds.retmap) { omReset({day:"all"}); setView?.("map"); setTimeout(() => { const r = DELIV[posting]; if (OMAP && r) OMAP.flyTo({center: [+r.lon, +r.lat], zoom: 14}); }, 200); return; }
   t.disabled = true;
   try {
     if (ds.retmake) { if (await makeReturn(posting)) { closeSheet(); showReturn(posting + RETURN_SUFFIX); } }
@@ -1888,6 +2122,10 @@ function setView(v) {
   if (v === "dealers") { $("app").hidden = false; $("keys").hidden = true; }
   else if (!DEALER_MODE()) { $("app").hidden = !hasOz; $("keys").hidden = hasOz; }
   const was = document.body.dataset.view;
+  if (v === "map" && was === "courier") omReset({courier:MAPF});
+  if (was !== v && (v === "map" || was === "map")) {
+    omList(false); omPanel(false);
+  }
   document.body.dataset.view = v;
   const st = v === "settings";
   $("settings").hidden = !st;
@@ -1899,7 +2137,7 @@ function setView(v) {
   if (st) { mountThemeSwitch($("themeSw")); drawDlvState(); drawRates(); }
   if (v === "courier") { drawCourier(); tickCount($("report")); }
   if (v === "dealers") { if (DL_LOADED) drawDealers(was !== v); if (!DL_LOADED || was !== v) loadDealers(DL_LOADED); }
-  if (mapVisible() && ORDERS.length) { if (was !== v) OMAP_KEY = ""; drawOwnerMap(); setTimeout(() => OMAP && OMAP.resize(), 60); }
+  if (mapVisible() && !$("app").hidden) { if (was !== v) OMAP_KEY = ""; drawOwnerMap(); setTimeout(() => OMAP && OMAP.resize(), 60); }
   if (was !== v) {
     const pane = document.querySelector(`[data-pane~="${v}"]`) || $("settings");
     if (pane && !REDUCED() && v !== "map" && was !== "map") { pane.classList.remove("m-enter"); void pane.offsetWidth; pane.classList.add("m-enter"); }
@@ -1911,6 +2149,17 @@ document.addEventListener("click", ev => {
   if (!b) return;
   const v = b.dataset.view || b.dataset.go;
   if (!$("sheet").hidden) closeSheet();
+  if (v === "map" && document.body.dataset.view !== "map") {
+    const from = document.body.dataset.view;
+    if (from === "orders") {
+      const day = FIND && searchAllDates ? "all" : OTAB === "ahead" ? "ahead" : OTAB === "fresh" ? "none" : "route";
+      omReset({source:SF,courier:CF,q:FIND,day});
+    } else if (from === "dealers") {
+      const day = {today:"today",tomorrow:"tomorrow",nodate:"none"}[DL_FILTER] || "all";
+      omReset({source:"dealer",courier:DL_FILTER === "nocourier" ? "none" : DL_CF,
+        q:DL_FIND.trim(),day,kind:DL_FILTER === "cash" ? "cash" : "all"});
+    }
+  }
   setView(v);
   if (v === "calc" && !$("out").innerHTML) $("n").focus();
 });
@@ -2212,9 +2461,9 @@ $("app").addEventListener("click", ev => {
   if (fly) {
     const num = fly.dataset.flyto || fly.dataset.mapgo, d = DELIV[num], p = ORDERS.find(x => x.posting_number === num), a = (p && p.customer || {}).address || {};
     const ll = d && d.lat ? [+d.lat, +d.lon] : a.latitude ? [+a.latitude, +a.longitude] : null;
-    if (fly.dataset.mapgo) { closeSheet(); setView("map"); }
+    if (fly.dataset.mapgo) { closeSheet(); omReset({day:"all"}); setView("map"); }
     if (ll) setTimeout(() => OMAP && OMAP.flyTo({center: [ll[1], ll[0]], zoom: 14, duration: REDUCED() ? 0 : 700}), fly.dataset.mapgo ? 250 : 0);
-    if (fly.dataset.flyto && p) openSheet(ORDERS.indexOf(p));
+    if (fly.dataset.flyto) { omList(false); openByPosting(num); }
   }
 });
 $("reload2").onclick = () => busyBtn($("reload2"), () => loadOrders());
