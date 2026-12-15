@@ -77,7 +77,7 @@ function orderMoney(p, row, prices, cache) {
   const pay = courierPay(row, oz);
   const courier = pay.delivery + pay.lift;
   let t = null;
-  try { t = calc(p, prices || {}, 0, 0)[1]; } catch { t = null; }
+  try { t = calc(p, prices || {}, null, 0)[1]; } catch { t = null; }
   const goodsProfit = t ? t.profit : null;
   const profit = t ? goodsProfit + oz.delivery + oz.lift - courier : null;
   return {goods, clientDelivery: oz.delivery, clientLift: oz.lift, client: goods + oz.delivery + oz.lift, ozKnown: oz.known,

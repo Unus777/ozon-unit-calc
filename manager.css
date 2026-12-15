@@ -1306,3 +1306,10 @@ body.sel-mode .order-links{display:none}
   .mgr :is(.s-send,.s-nodate) .order-footer{margin-top:0;align-content:end}
   .mgr :is(.s-send,.s-nodate) .order-footer:has(.o-act){grid-template-rows:1fr auto}
 }
+
+/* Ставки расчёта ₽/м² (Настройки) */
+.m-ratesform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.m-ratesform label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
+.m-ratesform input{width:100%;min-width:0}
+.m-ratesform .m-inline{grid-column:1/-1}
+@media(max-width:380px){.m-ratesform{grid-template-columns:1fr}}

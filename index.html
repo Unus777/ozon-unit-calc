@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=59">
-<link rel="stylesheet" href="manager.css?v=19">
+<link rel="stylesheet" href="style.css?v=60">
+<link rel="stylesheet" href="manager.css?v=20">
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -103,6 +103,17 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   <div class="m-inline"><button type="button" class="m-btn pri" id="ownerNotifBtn"><span data-ic="bell"></span>Включить</button>
   <button type="button" class="m-btn ghost" id="ownerTestBtn"><span data-ic="spark"></span>Проверить пуш</button></div>
   <p class="m-hint" id="ownerTestState" aria-live="polite"></p></section>
+<section class="m-card" id="ratesCard"><h2 class="m-card-t"><span data-ic="chart"></span>Ставки расчёта ₽/м²</h2>
+  <p class="m-hint">«Руб м2» считается после НДС. Проценты — от цены продавца. Обновляйте раз в месяц по фактическим удержаниям Ozon. Хранятся в этом браузере; в боте MaxBot ставки задаются отдельно.</p>
+  <form id="ratesForm" class="m-ratesform">
+    <label>Реклама, %<input name="adPct" inputmode="decimal" autocomplete="off"></label>
+    <label>Прочие удержания, %<input name="otherPct" inputmode="decimal" autocomplete="off"></label>
+    <label>Эквайринг, %<input name="acquiringPct" inputmode="decimal" autocomplete="off"></label>
+    <label>Мин. маржа, % от цены<input name="minMarginPct" inputmode="decimal" autocomplete="off"></label>
+    <label>Закупка 60×60, ₽/м²<input name="cost6060M2" inputmode="decimal" autocomplete="off"></label>
+    <label>Закупка 60×120, ₽/м²<input name="cost60120M2" inputmode="decimal" autocomplete="off"></label>
+    <div class="m-inline"><button class="m-btn tint">Сохранить</button><button type="button" class="m-btn ghost" id="ratesReset">Вернуть по умолчанию</button></div>
+  </form></section>
 <section class="m-card"><h2 class="m-card-t"><span data-ic="copy"></span>Данные</h2>
   <p class="m-hint">Выгрузка всех заказов за 90 дней: номера, ЦБ, адреса, вес и окна доставки.</p>
   <div class="m-inline"><button type="button" class="m-btn ghost" id="export"><span data-ic="copy"></span>Выгрузить CSV</button>
@@ -224,7 +235,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   <button type="button" data-view="settings"><span data-ic="settings"></span>Ещё</button>
 </div></nav>
 
-<script src="calc.js?v=39"></script>
+<script src="calc.js?v=40"></script>
 <script src="config.js?v=56"></script>
 <script src="fbs.js?v=41"></script>
 <script src="push.js?v=39"></script>
@@ -1349,7 +1360,7 @@ function moneyBlock(p, d) {
     ${goods}
     ${m.clientDelivery ? row("Доставка от клиента", plus(m.clientDelivery), "", "по данным Ozon") : ""}${m.clientLift ? row("Подъём от клиента", plus(m.clientLift), "", "по данным Ozon") : ""}${!m.clientDelivery && !m.clientLift ? row("Доставка и подъём", "в Ozon нет суммы", "mut") : ""}
     ${row("Клиент платит", plus(m.client), "tot")}
-    ${t ? row(`Комиссия Ozon, эквайринг, сбор`, minus(t.commission + t.acquiring + t.fee)) + row("НДС к уплате", minus(t.vat)) + row("Себестоимость плитки", minus(t.cost)) : ""}
+    ${t ? row(`Комиссия Ozon, эквайринг, реклама, прочее, сбор`, minus(t.commission + t.acquiring + t.other + t.ad + t.fee)) + row("НДС к уплате", minus(t.vat)) + row("Себестоимость плитки", minus(t.cost)) : ""}
     ${row(m.planned ? "Курьеру (план)" : "Курьеру", minus(m.courier), "", `доставка ${money(m.courierDelivery)}${oz(m.deliveryAuto)} + подъём ${money(m.courierLift)}${oz(m.liftAuto)}`)}
     ${m.profit != null ? row("Прибыль по заказу", (m.profit < 0 ? "−" : "") + money(m.profit) + " ₽", "tot " + (m.profit < 0 ? "neg" : "pos")) : row("Прибыль", "не считается — не плитка 60×60/60×120", "mut")}
     <button type="button" class="o-link" data-open="${e(p.posting_number)}">${ic("calc", "s")}Подробный расчёт ₽/м²</button>
@@ -1781,11 +1792,12 @@ ${li("Итого на свою доставку", rub(t.delivery + t.lift), "tot
 
   return `
 <div class="hero">
-  <div class="r"><span class="lbl">На руки за 1 м²</span>
+  <div class="r"><span class="lbl">На руки за 1 м² · после НДС</span>
     <button class="hchip ml" id="close" aria-label="Закрыть расчёт">${ic("x")}Закрыть</button></div>
   <div class="big xl money">${Math.round(t.payout_m2).toLocaleString("ru-RU").replace(/\u00a0/g, " ")}<small>₽</small></div>
   <div class="note"><b style="color:${heroColor};font-weight:600">${e(label.replace(/^\S+\s/, ""))}</b> · ${delta < 0 ? "−" + -delta : "+" + delta} ₽ · порог ${t.floor} ₽${t.opt ? " (опт)" : ""}</div>
   ${gaugeHtml(t.payout_m2, t.floor, cls)}
+  ${t.margin_flag ? `<div class="mflag ${t.margin_flag[0]}" role="alert">${e(t.margin_flag[1])}<small>маржа с м² ${Math.round(t.margin_m2)} ₽ (закупка ${Math.round(t.cost_m2)} ₽/м²${t.margin_flag[0] === "low" ? `, минимум ${Math.round(t.min_margin_m2)} ₽` : ""})</small></div>` : ""}
   <div class="r" style="margin-top:16px;flex-wrap:wrap;gap:6px"><span class="hchip">${e(stage(posting.status)[1][0] || posting.status)}</span>${fbs ? '<span class="hchip">FBS · склад</span>' : ""}<span class="hchip">${e(posting.posting_number)}${city ? " · " + e(city) : ""}</span></div>
 </div>
 <div class="tiles2">
@@ -1800,7 +1812,9 @@ ${li("Итого на свою доставку", rub(t.delivery + t.lift), "tot
 <div class="list">
 ${li("Продажи", rub(t.sales))}
 ${li(`Комиссия Ozon ${pcts}`, "−" + rub(t.commission), "m")}
-${li("Эквайринг 1%", "−" + rub(t.acquiring), "m")}
+${li(`Эквайринг ${pctText(getRates().acquiringPct)}%`, "−" + rub(t.acquiring), "m")}
+${li(`Реклама ${pctText(getRates().adPct)}%`, "−" + rub(t.ad), "m")}
+${li(`Прочие удержания ${pctText(getRates().otherPct)}%<small>логистика, штрафы, Premium</small>`, "−" + rub(t.other), "m")}
 ${li("Сбор за отправление", "−" + rub(t.fee), "m")}
 ${li("На баланс Ozon", rub(t.balance), "tot")}
 ${li(`НДС к уплате<small>${rub(t.vat_out)} с продажи − ${rub(t.vat_in_commission)} с комиссии − ${rub(t.vat_in_cost)} с закупки</small>`, "−" + rub(t.vat), "m")}
@@ -1836,6 +1850,19 @@ $("forgetBtn").onclick = () => {
   store.del("ozon_cid"); store.del("ozon_key"); $("out").innerHTML = ""; setView("orders"); show();
 };
 
+function drawRates() {
+  const f = $("ratesForm"); if (!f) return;
+  const r = getRates();
+  for (const k of Object.keys(r)) if (f.elements[k]) f.elements[k].value = String(r[k]).replace(".", ",");
+}
+$("ratesForm").onsubmit = ev => {
+  ev.preventDefault();
+  const f = ev.target, o = {};
+  for (const k of Object.keys(getRates())) o[k] = f.elements[k].value;
+  setRates(o); drawRates();
+  toast("Ставки сохранены ✓");
+};
+$("ratesReset").onclick = () => { resetRates(); drawRates(); toast("Ставки по умолчанию"); };
 function drawDlvState() {
   drawOwnerNotif();
   $("dlvState").innerHTML = ADMIN() ? '<span class="green">Подключено на этом устройстве</span>'
@@ -1859,7 +1886,7 @@ function setView(v) {
   document.querySelectorAll(".m-nav [data-view], .m-side [data-view]").forEach(b => {
     if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  if (st) { mountThemeSwitch($("themeSw")); drawDlvState(); }
+  if (st) { mountThemeSwitch($("themeSw")); drawDlvState(); drawRates(); }
   if (v === "courier") { drawCourier(); tickCount($("report")); }
   if (v === "dealers") { if (DL_LOADED) drawDealers(was !== v); if (!DL_LOADED || was !== v) loadDealers(DL_LOADED); }
   if (mapVisible() && ORDERS.length) { if (was !== v) OMAP_KEY = ""; drawOwnerMap(); setTimeout(() => OMAP && OMAP.resize(), 60); }
@@ -1898,7 +1925,7 @@ $("calcForm").onsubmit = async ev => {
     CURRENT_CALC_POSTING = posting; CURRENT_CALC_PRICES = prices;
     const d = DELIV[posting.posting_number];
     const initialPpz = isFbs(posting) ? 0 : (d ? Number(d.delivery) || 0 : 0);
-    $("out").innerHTML = render(calc(posting, prices, 0, initialPpz), posting, initialPpz);
+    $("out").innerHTML = render(calc(posting, prices, null, initialPpz), posting, initialPpz);
     history.replaceState(null, "", "#" + encodeURIComponent(number));
   } catch (err) {
     $("out").innerHTML = `<div class="card err">${e(err.message)}</div>`;
@@ -1911,7 +1938,7 @@ $("out").addEventListener("input", ev => {
   if (ev.target.id !== "calcPpzInput") return;
   const val = Number(ev.target.value) || 0;
   if (!CURRENT_CALC_POSTING || !CURRENT_CALC_PRICES) return;
-  const res = calc(CURRENT_CALC_POSTING, CURRENT_CALC_PRICES, 0, val);
+  const res = calc(CURRENT_CALC_POSTING, CURRENT_CALC_PRICES, null, val);
   $("out").innerHTML = render(res, CURRENT_CALC_POSTING, val);
   const inp = $("calcPpzInput");
   if (inp) {

@@ -71,7 +71,7 @@ assert.equal(m.clientLift, 1500);
 assert.equal(m.client, 34000);
 assert.equal(m.courier, 4000);                 // из строки листа: доставка 3000 + подъём 1000
 assert.equal(m.planned, false);
-const [, t] = ctx.calc(P[0], prices, 0, 0);
+const [, t] = ctx.calc(P[0], prices, null, 0);   // реклама — по ставке из настроек, как в days.js
 assert.ok(Math.abs(m.profit - (t.profit + 2500 + 1500 - 4000)) < 1e-6);
 const plan = ctx.orderMoney(P[3], undefined, prices);
 assert.equal(plan.planned, true);
