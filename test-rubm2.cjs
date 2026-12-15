@@ -10,7 +10,7 @@ const mk = (offer, name, qty, price, extra = {}) => ({posting_number: "T-1", pro
 const PR = (offer, pct = 51) => ({[offer]: {commissions: {sales_percent_rfbs: pct, sales_percent_fbs: 48}}});
 
 // --- 1. Ставки по умолчанию
-assert.deepEqual(getRates(), {adPct: 6, otherPct: 0.8, acquiringPct: 1.24, minMarginPct: 5, cost6060M2: 890, cost60120M2: 1050});
+assert.deepEqual(getRates(), {adPct: 3, otherPct: 0.8, acquiringPct: 1.24, minMarginPct: 5, cost6060M2: 890, cost60120M2: 1050});
 const p1 = mk("VHP600813", "Керамогранит Минерал Браун 60x60", 10, 3861);
 let [lines, t] = calc(p1, PR("VHP600813"));
 near(lines[0].cost, 1602 * 10, 1e-6);                    // 890 ₽/м² × 1,8 = 1 602 ₽ за упаковку
@@ -18,7 +18,7 @@ const p2 = mk("VHF612122", "Керамогранит Травертин 60x120",
 near(calc(p2, PR("VHF612122"))[0][0].cost, 1512 * 10, 1e-6);  // 1 050 ₽/м² × 1,44 = 1 512 ₽ за упаковку
 
 // --- 2. Формула: независимый пересчёт
-const sales = 3861 * 10, commission = sales * .51, acq = sales * .0124, other = sales * .008, ad = sales * .06, cost = 1602 * 10;
+const sales = 3861 * 10, commission = sales * .51, acq = sales * .0124, other = sales * .008, ad = sales * .03, cost = 1602 * 10;
 near(t.acquiring, acq); near(t.other, other); near(t.ad, ad); near(t.commission, commission);
 const balance = sales - commission - acq - other - ad - 20;
 const vat = Math.max(0, (sales - commission - cost - ad - other) * .22 / 1.22);   // входной НДС: комиссия, закупка, реклама, прочее (владелец подтвердил 22/122)
@@ -56,7 +56,7 @@ resetRates();
 assert.deepEqual(getRates(), DEFAULT_RATES);
 
 // --- 5. Текст для копирования: «после НДС», флаг маржи
-const txt = copyText(p1, PR("VHP600813"));
+const txt = copyText(mk("VHP600813", "Керамогранит Минерал Браун 60x60", 10, priceFor(-50)), PR("VHP600813"));
 assert.ok(/^10 уп, VHP600813\nКерамогранит Минерал Браун 60x60\n-?\d+ руб м2 \(после НДС\)\n⚠️ убыток\nпродажа озон$/.test(txt), txt);
 const good = copyText(mk("VHP600813", "Керамогранит Минерал Браун 60x60", 10, priceFor(500)), PR("VHP600813"));
 assert.ok(/руб м2 \(после НДС\)\nпродажа озон$/.test(good) && !good.includes("⚠️"), good);
@@ -67,7 +67,8 @@ const fbs = mk("VHP600813", "Керамогранит Минерал Браун 
 assert.equal(calc(fbs, PR("VHP600813"))[1].is_fbs, true);
 near(calc(fbs, PR("VHP600813"))[1].commission, 3861 * 10 * .48);
 
-// --- 7. Ноябрь 2026: examples.json (разбор Yunbot) — сравнение с фактом и ожиданиями из ТЗ
+// --- 7. Ноябрь 2026: examples.json (разбор Yunbot, факт рекламы ноября 6%) — сравнение с фактом и ожиданиями из ТЗ
+setRates({adPct: 6});
 const EXPECT = {   // ожидание из ТЗ: «руб м2» и флаг
   "Минерал Браун": {sku: "VHP600813", m2: 903, flag: "low"}, "Вермонт Грей": {sku: "VHF600849", m2: 915, flag: null},
   "Бетон Лайт": {sku: "VHF600501", m2: 877, flag: "loss"}, "Минерал Грей": {sku: "VHP600826", m2: null, flag: "loss"},
@@ -91,4 +92,5 @@ if (process.env.STRICT) {
     assert.equal(r.flag, r.expFlag === "—" ? r.flag : r.expFlag, r.name + ": флаг");
   }
 }
+resetRates();
 console.log("test-rubm2: OK");
