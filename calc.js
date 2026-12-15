@@ -86,7 +86,10 @@ function calc(posting, prices, adRub = null, ppzFee = 0) {
   t.vat_out = t.sales * VAT / (1 + VAT);
   t.vat_in_commission = t.commission * VAT / (1 + VAT);
   t.vat_in_cost = t.cost * VAT / (1 + VAT);
-  t.vat = Math.max(0, t.vat_out - t.vat_in_commission - t.vat_in_cost);
+  // входной НДС 22/122 — с комиссии, закупки, рекламы и прочих удержаний (подтверждено владельцем 15.12.2026); эквайринг и сбор за отправление — без НДС
+  t.vat_in_ad = t.ad * VAT / (1 + VAT);
+  t.vat_in_other = t.other * VAT / (1 + VAT);
+  t.vat = Math.max(0, t.vat_out - t.vat_in_commission - t.vat_in_cost - t.vat_in_ad - t.vat_in_other);
   t.payout = t.balance - t.vat;
   t.ppz_fee = Number(ppzFee) || 0;
   t.profit = t.payout - t.cost - t.ppz_fee;

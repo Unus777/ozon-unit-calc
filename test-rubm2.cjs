@@ -21,8 +21,8 @@ near(calc(p2, PR("VHF612122"))[0][0].cost, 1512 * 10, 1e-6);  // 1 050 ₽/м² 
 const sales = 3861 * 10, commission = sales * .51, acq = sales * .0124, other = sales * .008, ad = sales * .06, cost = 1602 * 10;
 near(t.acquiring, acq); near(t.other, other); near(t.ad, ad); near(t.commission, commission);
 const balance = sales - commission - acq - other - ad - 20;
-const vat = Math.max(0, sales * .22 / 1.22 - commission * .22 / 1.22 - cost * .22 / 1.22);   // НДС — как раньше
-near(t.vat, vat); near(t.balance, balance); near(t.payout, balance - vat);
+const vat = Math.max(0, (sales - commission - cost - ad - other) * .22 / 1.22);   // входной НДС: комиссия, закупка, реклама, прочее (владелец подтвердил 22/122)
+near(t.vat_in_ad, ad * .22 / 1.22); near(t.vat_in_other, other * .22 / 1.22); near(t.vat, vat); near(t.balance, balance); near(t.payout, balance - vat);
 near(t.payout_m2, (balance - vat) / 18);
 near(t.margin_m2, (balance - vat) / 18 - 890);
 near(t.profit, balance - vat - cost);                    // реклама учтена один раз
@@ -79,9 +79,9 @@ for (const e of JSON.parse(fs.readFileSync(exFile, "utf8"))) {
   const [, tt] = calc(mk(x.sku, e.name + " 60x60", e.packs, e.seller_m2 * 1.8), PR(x.sku));
   rows.push({name: e.name, sku: x.sku, expected: x.m2 ?? "—", fact: Math.round(e.act_m2), actual: Math.round(tt.payout_m2), margin: Math.round(tt.margin_m2), factMargin: Math.round(e.margin_act),
     flag: tt.margin_flag ? tt.margin_flag[1] : "—", expFlag: x.flag === "loss" ? "⚠️ убыток" : x.flag === "low" ? "⚠️ маржа ниже 5%" : "—"});
-  // «руб м2» ниже старого программного ровно на реклама 6% + прочее 0,8% + эквайринг +0,24% от цены продавца (НДС не менялся; закупка 1602 vs 1600 — копейки; допуск 6 ₽ — у Флэшстоуна prog_m2 в разборе считался по нескольким отправлениям с отдельным сбором)
+  // «руб м2» ниже старого программного ровно на реклама 6% + прочее 0,8% + эквайринг +0,24% от цены продавца минус входной НДС 22/122 с рекламы и прочего ( закупка 1602 vs 1600 — копейки; допуск 6 ₽ — у Флэшстоуна prog_m2 в разборе считался по нескольким отправлениям с отдельным сбором)
   const old = e.prog_m2, dd = old - tt.payout_m2;
-  assert.ok(Math.abs(dd - e.seller_m2 * 0.0704) < 6, e.name + ": сдвиг " + dd);
+  assert.ok(Math.abs(dd - e.seller_m2 * (0.0704 - 0.068 * 22 / 122)) < 6, e.name + ": сдвиг " + dd);
 }
 console.log("Ноябрь 2026 — «руб м2» после НДС (ожидание ТЗ / факт ноября / расчёт программы), маржа = «руб м2» − закупка:");
 console.table(rows);

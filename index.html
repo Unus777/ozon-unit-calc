@@ -52,8 +52,18 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=60">
-<link rel="stylesheet" href="manager.css?v=20">
+<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="manager.css?v=19">
+<style id="rubm2-css">/* ставки ₽/м² и флаг маржи — здесь, чтобы не трогать style.css/manager.css (их версия закреплена тестами и courier.html) */
+.m-ratesform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.m-ratesform label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
+.m-ratesform input{width:100%;min-width:0}
+.m-ratesform .m-inline{grid-column:1/-1}
+@media(max-width:380px){.m-ratesform{grid-template-columns:1fr}}
+.mflag{margin-top:14px;padding:10px 14px;border-radius:14px;background:var(--red-bg);color:var(--red);font-weight:700;font-size:15px;box-shadow:inset 0 0 0 1px var(--red)}
+.mflag small{display:block;font-weight:500;font-size:12px;margin-top:2px}
+.hero .mflag{background:rgba(229,72,77,.22);color:#FFB3B5;box-shadow:inset 0 0 0 1px rgba(255,138,141,.6)}
+</style>
 <link rel="icon" href="icons/owner.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/owner-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/owner-180.png?v=39" sizes="180x180">
@@ -1817,7 +1827,7 @@ ${li(`Реклама ${pctText(getRates().adPct)}%`, "−" + rub(t.ad), "m")}
 ${li(`Прочие удержания ${pctText(getRates().otherPct)}%<small>логистика, штрафы, Premium</small>`, "−" + rub(t.other), "m")}
 ${li("Сбор за отправление", "−" + rub(t.fee), "m")}
 ${li("На баланс Ozon", rub(t.balance), "tot")}
-${li(`НДС к уплате<small>${rub(t.vat_out)} с продажи − ${rub(t.vat_in_commission)} с комиссии − ${rub(t.vat_in_cost)} с закупки</small>`, "−" + rub(t.vat), "m")}
+${li(`НДС к уплате<small>${rub(t.vat_out)} с продажи − ${rub(t.vat_in_commission)} с комиссии − ${rub(t.vat_in_cost)} с закупки − ${rub(t.vat_in_ad + t.vat_in_other)} с рекламы и прочего</small>`, "−" + rub(t.vat), "m")}
 ${li("На руки от Ozon", rub(t.payout), "tot")}
 ${li("Себестоимость закупки", "−" + rub(t.cost), "m")}
 <div class="li tot"><div class="k">Чистая прибыль</div><div class="v ${t.profit < 0 ? "c-r" : "c-g"}">${rub(t.profit)}</div></div>
