@@ -59,7 +59,7 @@ assert.equal(run('JSON.stringify(ROWS)'), snapshot);
 // Карта с тем же набором данных. Имитируем только карту, таймеры и окружение браузера.
 part("const km = (a, b)", "const loadLib =");
 part("const stCls =", "function locate(");
-part("const motion =", "const sheetPeek =");
+part("const motion =", "function fitAll(");
 part("function stopHtml(", "// шторка остановок:");
 run(`
   let SEL = null, MS_STATE = "peek", FIT_KEY = "", ROUTE_KEY = "", reduced = false;
@@ -68,10 +68,13 @@ run(`
   const matchMedia = () => ({matches:reduced}), EMPTY = {features:[]};
   const src = {setData: data => geometry = data};
   const MAP = {getSource: () => src, resize() { renders++; }};
-  const GEO_ASKED = true, deskMap = () => true;
+  const GEO_ASKED = true;
   const initMap = () => ({then(fn) {pending.push(fn);return {catch(){}};}});
   const clearTimeout = () => {}, setTimeout = () => {};
-  const legend = {};
+  const legend = {offsetTop:68, offsetHeight:96};
+  $("map").clientHeight = 830;
+  Object.assign($("mapTray"), {offsetTop:190, offsetHeight:564});
+  $("msheet").querySelector = () => ({offsetHeight:64});
   $("mapbox").style = {setProperty(){},getPropertyValue(){return "46px"}};
   $("mapbox").querySelector = () => legend;
   $("msheet").dataset = {};
@@ -84,6 +87,12 @@ run(`
   draw();
 `);
 const mapRows = run("JSON.stringify(ROWS)");
+assert.equal(run('mapPadding().bottom'), 166, "остановки и навигация поверх карты");
+assert.equal(run('mapPadding().top'), 220, "метки ниже кнопок карты");
+assert.equal(run('$("mlist").inert'), true, "закрытый список не перехватывает фокус");
+run('SEL="101";$("mapFilters").offsetTop=12;$("mapFilters").offsetHeight=96;$("mcard").offsetTop=230');
+assert.equal(run('mapOffset()[1]+415-36'), 169, "центр значка между поиском и карточкой");
+run('SEL=null');
 assert.equal(run("MAP_ORDER.map(p=>p.r.posting).join()"), "101,YM-333,DL-2");
 assert.equal(run('$("mnav").href'), "https://yandex.ru/maps/?rtext=~55.1,37.1~55.2,37.2~55.3,37.3&rtt=auto");
 assert.match(run('$("msum").innerHTML'), /Без координат · 1/);

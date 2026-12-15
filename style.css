@@ -366,8 +366,7 @@ box-shadow:var(--sh2),inset 0 0 0 1px var(--line);border-radius:20px;min-height:
 /* ---------- карта доставок (Leaflet + CARTO) ---------- */
 body.maptab{overflow:hidden}
 body.maptab #driverHero,body.maptab #owed,body.maptab #notif{display:none}
-#mapbox{--peek:150px;--pin-n:#E8890C;--pin-g:#2F5BEA;--pin-w:#0F1A3D;--pin-p:#7C3AED;position:fixed;z-index:5;left:0;right:0;margin:0 auto;max-width:600px;
-top:calc(var(--bar-h) + env(safe-area-inset-top));bottom:calc(57px + env(safe-area-inset-bottom));overflow:hidden;background:var(--soft)}
+#mapbox{--peek:150px;--pin-n:#E8890C;--pin-g:#2F5BEA;--pin-w:#0F1A3D;--pin-p:#7C3AED;position:fixed;z-index:5;inset:0;overflow:clip;background:var(--soft)}
 :root[data-theme="dark"] #mapbox{--pin-n:#E8890C;--pin-g:#2F5BEA;--pin-w:#475569;--pin-p:#7C3AED}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) #mapbox{--pin-n:#E8890C;--pin-g:#2F5BEA;--pin-w:#475569;--pin-p:#7C3AED}}
 #map{position:absolute;inset:0;z-index:0;background:var(--soft)}
@@ -412,21 +411,21 @@ box-shadow:0 0 0 3px #fff,0 3px 6px rgba(10,16,30,.35),0 10px 18px -6px rgba(10,
 .geo-on{font-size:12px;font-weight:650;color:var(--acc);white-space:nowrap}
 @keyframes mepulse{0%{transform:scale(.5);opacity:.9}100%{transform:scale(1.8);opacity:0}}
 /* шторка остановок */
-.msheet{position:absolute;z-index:4;left:0;right:0;bottom:0;height:min(68%,600px);display:flex;flex-direction:column;background:var(--card);border-radius:24px 24px 0 0;
+.msheet{position:absolute;z-index:4;left:0;right:0;bottom:0;height:100%;display:flex;flex-direction:column;border-radius:20px;
 box-shadow:0 -8px 30px -8px rgba(8,12,24,.28),inset 0 1px 0 var(--line);transition:transform .34s cubic-bezier(.2,.8,.2,1);will-change:transform}
 .msheet[data-state="peek"]{transform:translateY(calc(100% - var(--peek)))}
 .msheet[data-state="hide"]{transform:translateY(calc(100% + 12px))}
-.ms-head{flex:0 0 auto;padding:8px 16px 14px;cursor:pointer;touch-action:none;outline:none}
-.ms-head .grab{margin-bottom:10px}
-.ms-row{display:flex;align-items:center;gap:12px}
+.ms-head{display:flex;align-items:center;gap:8px;flex:0 0 auto;padding:10px 12px;cursor:pointer;touch-action:none;outline:none}
+.ms-head .grab{display:none}
+.ms-row{display:flex;align-items:center;gap:5px;flex:1;min-width:0}
 .ms-t{font-size:17px;font-weight:650;letter-spacing:-.015em;color:var(--fg);font-variant-numeric:tabular-nums}
 .ms-t b{font-weight:750}
 .ms-s{font-size:12.5px;color:var(--mut);margin-top:1px}
 .ms-chev{width:32px;height:32px;border-radius:10px;background:var(--soft);display:grid;place-items:center;color:var(--mut);flex:0 0 auto}
 .ms-chev .ic{transform:rotate(-90deg);transition:transform .3s;width:18px;height:18px}
 .msheet[data-state="open"] .ms-chev .ic{transform:rotate(90deg)}
-a.btn.ms-nav{width:100%;margin-top:12px;min-height:46px;background:radial-gradient(120% 160% at 100% 0%,var(--hero3) 0%,transparent 60%),linear-gradient(160deg,var(--hero1) 0%,var(--hero2) 75%);color:#fff;
-box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 18px -10px rgba(15,26,61,.7)}
+a.btn.ms-nav{width:auto;min-width:44px;min-height:44px;padding:0 12px;gap:5px;border-radius:14px;font-size:13px;background:var(--acc);color:var(--acc-fg)}
+#mnavLabel{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 .ms-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 12px 16px;border-top:1px solid var(--line)}
 .mstops{list-style:none;margin:0;padding:8px 0 0;position:relative}
 .mstops li{position:relative}
@@ -668,19 +667,6 @@ button:focus-visible,a:focus-visible,.crow:focus-visible,[tabindex]:focus-visibl
   body:has(#driverHero):not(.maptab) #driverOrders { grid-column: 2; grid-row: 1 / span 8; min-width: 0; }
   body:has(#driverHero):not(.maptab) #notif, body:has(#driverHero):not(.maptab) #owed { grid-column: 1; }
   body:has(#driverHero):not(.maptab) #owed:empty { display: none; }
-  body.maptab .bar, body.maptab main { max-width: none; }
-  body.maptab { padding-bottom: 0; }
-  #mapbox { left: var(--desk-nav); right: 0; bottom: 0; max-width: none; margin: 0; display: grid;
-    grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr); }
-  #map, #mapbox .map-load, #mapbox .mtop, #mapbox .mcard { grid-column: 1; grid-row: 1; }
-  #map, #mapbox .map-load { left: 0; right: 380px; width: auto; }
-  #mapbox .mtop { left: 16px; right: 396px; z-index: 6; }
-  #mapbox .mcard { right: 390px; }
-  #mapbox .msheet, #mapbox .msheet[data-state="peek"], #mapbox .msheet[data-state="open"], #mapbox .msheet[data-state="hide"] {
-    position: relative; grid-column: 2; grid-row: 1; inset: auto; width: auto; height: 100%; max-height: none; border-radius: 0;
-    transform: none !important; box-shadow: none; border-left: 1px solid var(--line); }
-  #mapbox .ms-head { cursor: default; padding-top: 16px; }
-  #mapbox .ms-head .grab, #mapbox .ms-chev { display: none; }
   .sheet { display: flex; align-items: center; justify-content: center; padding: 32px; }
   .sheet-panel { position: relative; left: auto; right: auto; bottom: auto; width: min(560px, 100%); max-height: min(84vh, 800px);
     border-radius: 24px; margin: 0; opacity: 0; transform: translateY(12px); }
@@ -1108,35 +1094,108 @@ html,body{max-width:100%;overflow-x:clip}
   #list .pt .trip-links :is(.btn,button){font-size:12px}
 }
 
-/* Карта курьера использует ту же панель, что и список. */
-#mapFilters{position:absolute;z-index:7;top:10px;left:12px;right:12px;max-height:calc(100% - 20px);overflow:auto;overscroll-behavior:contain;border-radius:16px;filter:drop-shadow(0 3px 8px rgba(8,12,24,.14))}
+/* Полноэкранная карта курьера. За пределами самих панелей работают жесты карты. */
+body.maptab{
+  padding:0;
+  --map-x:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --map-y:calc(12px + env(safe-area-inset-top));
+  --map-base:calc(10px + env(safe-area-inset-bottom));
+  --tray-base:calc(var(--map-base) + 66px);
+  --glass:color-mix(in srgb,var(--card) 34%,transparent);
+  --reading:color-mix(in srgb,var(--card) 80%,transparent);
+  --edge:inset 0 0 0 1px color-mix(in srgb,var(--fg) 10%,transparent),0 3px 12px rgba(10,19,40,.10);
+}
+body.maptab:has(#netbar:not([hidden])){--map-y:calc(60px + env(safe-area-inset-top))}
+body.maptab .netbar{top:calc(6px + env(safe-area-inset-top));left:12px;right:12px}
+body.maptab .hdr,body.maptab .tabbar,#mapbox .mleg,#mapbox .mbtn,#mapbox .msheet,
+#mapbox .mcard.show,#mapFilters .tf-bar label,#mapFilters #tripToggle,#mapFilters .tf-info,#mapFilters #tripOptions{
+  background:var(--glass);box-shadow:var(--edge);
+  -webkit-backdrop-filter:blur(5px) saturate(130%);backdrop-filter:blur(5px) saturate(130%);
+}
+body.maptab .hdr{position:fixed;top:var(--map-y);right:var(--map-x);padding:0;border-radius:16px}
+body.maptab .bar{height:46px;gap:0;padding:0 1px;width:90px}
+body.maptab.has-pending .bar{width:134px}
+body.maptab .bar .ibtn{margin:0;min-width:44px;min-height:44px;height:44px}
+body.maptab .hdr :is(.logo,.grow),body.maptab .brandbar{display:none}
+body.maptab .ibtn{box-shadow:none;background:none}
+body.maptab .tabbar{top:auto;bottom:var(--map-base);width:min(440px,100% - 2 * var(--map-x));margin:0 auto;
+  padding:4px;left:0;right:0;border:0;border-radius:20px}
+body.maptab .tabs{flex-direction:row;gap:0}
+body.maptab .tabs>button{flex:1;justify-content:center;flex-direction:column;gap:2px;padding:0;
+  min-height:48px;height:48px;font-size:11px;font-weight:600;background:none;color:var(--ink2);border-radius:16px}
+body.maptab .tabs .ic{width:21px;height:21px}
+body.maptab .tabs>[aria-selected=true]{color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,transparent)}
+#mapFilters{position:absolute;z-index:7;top:var(--map-y);left:var(--map-x);right:var(--map-x);
+  max-width:400px;max-height:calc(100% - var(--map-y) - var(--map-base) - 66px);
+  overflow:auto;overscroll-behavior:contain;border-radius:16px;pointer-events:none;scrollbar-width:none}
 #mapFilters #tripFilters{margin:0}
 #mapFilters .tf-bar{position:sticky;top:0;z-index:1}
-#mapFilters .tf-info{background:var(--card);padding:0 10px 0 13px;border-radius:14px;margin-top:6px}
-#mapFilters #tripFound{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#mapFilters #tripOptions{margin-top:6px}
-#mapFilters:has(#tripOptions:not([hidden])){background:var(--card)}
-#mapbox .mtop{top:calc(var(--map-tools,46px) + 18px)}
+#mapFilters .tf-bar label,#mapFilters #tripToggle,#mapFilters .tf-info,#mapFilters #tripOptions,#mapApply{pointer-events:auto}
+#mapFilters .tf-bar label{border-radius:16px}
+#mapFilters #tripFind{background:none;box-shadow:none}
+#mapFilters #tripFind:focus{box-shadow:inset 0 0 0 1.5px var(--acc)}
+#mapFilters #tripFind::placeholder,#mapFilters .tf-bar label>.ic{color:var(--ink2);opacity:.85}
+#mapFilters #tripToggle[aria-expanded=true],#mapFilters #tripToggle:has(#tripQty:not([hidden])){box-shadow:inset 0 0 0 1.5px var(--acc)}
+#mapFilters .tf-info{padding:0 10px 0 13px;border-radius:14px;margin-top:6px}
+#mapFilters #tripFound,.ms-s{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mapFilters #tripOptions{margin-top:6px;scroll-padding:52px 0}
+#mapFilters:has(#tripOptions:not([hidden])){pointer-events:auto;scroll-padding:54px 0}
+#mapFilters:has(#tripOptions:not([hidden])) :is(label,#tripToggle,#tripOptions,.tf-info),#mapbox .msheet[data-state=open],#mapbox .mcard.show{
+  background:var(--reading);-webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px)}
+#mapApply{position:sticky;bottom:0;width:100%;min-height:44px;border-radius:14px;margin-top:6px}
+#mapbox .mtop{top:calc(var(--map-y) + var(--map-tools,46px) + 10px);left:var(--map-x);right:var(--map-x)}
 #mapbox:has(#tripOptions:not([hidden])) .mtop,#mapbox:has(.mcard.show) .mleg{visibility:hidden}
-#mapbox .mcard{max-height:min(65%,calc(100% - var(--map-tools,46px) - 132px));overflow:auto;overscroll-behavior:contain;border-radius:20px}
-#msum{min-width:0}
-.ms-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ms-cargo{font-size:13px;line-height:1.4;color:var(--ink2);overflow-wrap:anywhere}
-#mapbox .ms-main b{white-space:normal;overflow-wrap:anywhere}
+#mapbox .mctl{margin-left:auto}
+#mapbox .me::after{animation:none;background:rgba(47,123,246,.16)}
+#mapbox .pin,#mapbox .mcard{transition-timing-function:cubic-bezier(.2,.72,.2,1)}
+#mapTray,#mapbox .mcard{position:absolute;left:var(--map-x);right:var(--map-x);bottom:var(--tray-base);max-width:440px;
+  margin:auto;border-radius:20px;max-height:calc(100% - var(--tray-base) - var(--map-y) - var(--map-tools,46px) - 14px)}
+#mapTray{overflow:clip;z-index:4;height:min(68%,600px);pointer-events:none}
+#mapbox .msheet{pointer-events:auto}
+#mapbox .ms-chev{background:transparent;width:24px;color:var(--ink2)}
+#mapbox .ms-s{color:var(--ink2)}
+#mapbox .ms-t{font-size:15px}
+#mapbox .ms-cargo{font-size:13px;line-height:1.4;color:var(--ink2);overflow-wrap:anywhere}
+#mapbox .ms-main b,#mapbox .ms-mt{white-space:normal;overflow-wrap:anywhere}
+#mapbox .mstop.dl{--c:#0B7A73}
+#mapbox .mcard{max-height:min(65%,100% - var(--tray-base) - var(--map-y) - var(--map-tools,46px) - 102px);
+  overflow:auto;overscroll-behavior:contain}
+#mapbox .mc{background:transparent;box-shadow:none;margin:0;padding:14px}
+#mapbox .mc-h{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:6px 8px}
+#mapbox .mc-h .grow{display:contents}
+#mapbox .mc-h .mc-a,#mapbox .mc-h .pn{grid-column:1/-1;margin:0}
+#mapbox .mc-h .mc-a{grid-row:2;font-size:17px;line-height:1.25}
+#mapbox .mc-h .pn{grid-row:3}
+#mapbox .mc-h .mc-x{grid-area:1/4}
+#mapbox .mc-h [data-mmore]{grid-area:1/3}
+#mapbox .mc .facts>div{padding:9px 7px}
+@media(max-width:360px){
+  #mapbox .mc .facts b{font-size:14px}
+  #mapbox .mc .facts span{font-size:11px}
+  #mapbox .mc .facts{grid-template-columns:1fr .9fr 1.15fr}
+  #mapbox .ms-t{font-size:14px}
+  #mapbox .ms-head{gap:4px;padding-inline:10px}
+  #mapbox .mc-a1 .btn{padding-inline:4px;font-size:13px}
+}
+@media(max-width:599px){
+  #mapFilters .tf-bar{margin-right:98px}
+  body.has-pending #mapFilters .tf-bar{margin-right:142px}
+  #mapFilters #tripToggle>.ic{display:block}
+  #mapFilters #tripToggle{width:46px;padding:0;position:relative}
+  #mapFilters .filter-label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  #mapFilters #tripQty{position:absolute;top:0;right:0;min-width:17px;height:17px;padding:0 3px;font-size:11px}
+  #mapTray .nav-short{display:none}
+}
 @media(min-width:1100px){
-  #mapFilters{left:16px;right:396px;top:12px}
+  body.maptab{--map-x:20px;--map-y:20px;--map-base:20px;--tray-base:var(--map-base)}
+  body.maptab .tabbar{width:344px}
+  #mapTray,#mapbox .mcard{max-width:min(400px,31vw);margin-left:0}
+  #mapbox .mcard{max-height:calc(100% - var(--tray-base) - var(--map-y) - var(--map-tools,46px) - 16px)}
 }
 @media(max-height:620px){
   #mapbox .mleg{display:none}
-  #mapbox .mtop{justify-content:flex-end}
-  #mapbox .mcard{max-height:calc(100% - var(--map-tools,46px) - 118px)}
+  #mapbox .mctl{flex-direction:row}
 }
-#mapbox{overflow:clip}
-#mapbox .me::after{animation:none;background:rgba(47,123,246,.16)}
-#mapbox .pin{transition-timing-function:cubic-bezier(.2,.72,.2,1)}
-#mapbox .mcard{transition-timing-function:cubic-bezier(.2,.72,.2,1)}
-#mapbox .mstop.dl{--c:#0B7A73}
-#mapbox .ms-mt{white-space:normal}
-#mapApply{position:sticky;bottom:0;width:100%;min-height:44px;border-radius:14px}
-#mapFilters:has(#tripOptions:not([hidden])) .tf-bar{background:var(--card)}
-#mapFilters:has(#tripOptions:not([hidden])) .tf-info{margin:0}
+@media(prefers-reduced-transparency:reduce){
+  body.maptab{--glass:var(--card);--reading:var(--card)}
+}
