@@ -355,7 +355,7 @@ function courierStats(c) {
     if (r.status === "Доставлен") { const k = dealerCash(r); if (k && !k.done) s.cash += k.sum; }
     if (!isLiveRow(r)) continue;
     const p = (ORDERS || []).find(x => x.posting_number === r.posting);
-    if (p && (p.status === "cancelled" || p.status === "delivered")) continue;
+    if (p && (p.status === "cancelled" || (typeof ozonConfirmsHandover === "function" ? ozonConfirmsHandover(p, r) : p.status === "delivered"))) continue;
     s.active++;
     if (isDealerRow(r)) s.dl++;
     if (p) s.kg += orderKg(p);

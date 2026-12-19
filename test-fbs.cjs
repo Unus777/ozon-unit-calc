@@ -55,6 +55,13 @@ const earlyOzonDelivery = {...rfbs, posting_number: "34506625-1100-1", status: "
 assert.equal(fbs.orderTab(earlyOzonDelivery, {status: "Согласован"}), "courier");
 assert.equal(fbs.deliveryStatusSync(earlyOzonDelivery, {status: "Согласован"}), "");
 assert.equal(fbs.orderTab(earlyOzonDelivery, {status: "Доставлен"}), "done");
+const earlyRow = {status: "Согласован", courier_comment: "Согласовано: клиент · 18.12 17:27 · интервал 12:00–14:00\nOzon закрыт до вручения: 19.12 12:45"};
+assert.equal(fbs.isOzonEarlyWork(earlyRow), true);
+assert.equal(fbs.isOzonEarlyWork(Object.assign({}, earlyRow, {status: "Доставлен"})), false);
+assert.equal(fbs.deliveryStatusSync({status: "delivered"}, earlyRow), "");
+assert.equal(fbs.deliveryStatusSync({status: "cancelled"}, earlyRow), "Отменён");
+assert.equal(fbs.orderTab(Object.assign({}, rfbs, {status: "delivered"}), earlyRow), "courier");
+assert.equal(fbs.orderTab(Object.assign({}, rfbs, {status: "delivered"}), Object.assign({}, earlyRow, {status: "Доставлен"})), "done");
 assert.equal(fbs.orderTab(eight[0], {status: "Доставлен"}), "fbs");
 assert.equal(fbs.orderTab(Object.assign({}, eight[0], {status: "delivered"}), null), "fbs");
 assert.equal(fbs.orderTab(Object.assign({}, eight[0], {status: "cancelled"}), null), "fbs");

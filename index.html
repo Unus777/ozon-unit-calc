@@ -256,13 +256,13 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </div></nav>
 
 <script src="calc.js?v=40"></script>
-<script src="config.js?v=56"></script>
-<script src="fbs.js?v=42"></script>
+<script src="config.js?v=57"></script>
+<script src="fbs.js?v=43"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
 <script src="dealers.js?v=14"></script>
-<script src="couriers.js?v=9"></script>
+<script src="couriers.js?v=10"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -576,8 +576,8 @@ function ownerAlerts(postings) {
 
 // Этап заказа для вкладок: новые (ещё не у курьера) → у курьера → доставлены
 function ostate(p) {
-  if (ozonConfirmsHandover(p)) return "done";  // в Ozon уже доставлен (с сайта или из кабинета Ozon)
   const d = DELIV[p.posting_number], closed = ["delivered", "cancelled"].includes(p.status);
+  if (ozonConfirmsHandover(p, d)) return "done";  // в Ozon уже доставлен (с сайта или из кабинета Ozon)
   // доставлен курьером и отмечен (или уже отправлен) в Ozon — сразу во «Доставлены»
   if (d) return d.status === "Доставлен" && (closed || ozState(p) === "wait") ? "done" : "courier";
   return closed ? "done" : "new";
@@ -777,7 +777,7 @@ function omRows(list) {
     if (r.status === "Доставлен") {
       const day = dayIso(r.delivered_at);
       if (day === today || (!day && String(r.delivered_at || "").slice(0,5) === todayStr().slice(0,5))) add(r,p,"done");
-    } else if (isLiveRow(r) && p?.status !== "delivered") {
+    } else if (isLiveRow(r) && !ozonConfirmsHandover(p, r)) {
       const assigned = isAssigned(r) && list.some(c => c.id === cidOfRow(r,list));
       add(r, p, assigned ? "work" : "send");
     }
@@ -1427,7 +1427,7 @@ function whenShort(v) {
 function flowOf(p) {
   const d = DELIV[p.posting_number], n = d ? courierNotes(d.courier_comment) : {}, a = d ? agreementOf(d) : null;
   const cancelled = p.status === "cancelled" || !!(d && d.status === "Отменён");
-  const delivered = ozonConfirmsHandover(p) || !!(d && d.status === "Доставлен");
+  const delivered = ozonConfirmsHandover(p, d) || !!(d && d.status === "Доставлен");
   const at = {new: mskStamp(p.in_process_at), sent: d && d.sent, ack: n.ack && n.ack.at, agreed: a && a.at,
     enroute: n.enroute && n.enroute.at, onsite: n.onsite && n.onsite.at, done: d && d.delivered_at};
   const has = {new: true, sent: !!d, ack: !!(d && isAccepted(d)), agreed: !!(a || (d && d.status === "Согласован")),
@@ -1794,7 +1794,7 @@ function dangerBlock(p, d) {
   if (p.status === "cancelled") return "";
   return `<section class="o-danger">
     ${cancelled ? `<button type="button" class="o-dbtn" data-restore="${e(p.posting_number)}">${ic("undo")}<span><b>Вернуть в работу</b><small>Заказ снова появится у курьера</small></span></button>`
-      : delivered ? retMakeBtn(d) : `<button type="button" class="o-dbtn" data-replace="${e(p.posting_number)}">${ic("swap")}<span><b>Заменить на другой заказ</b><small>Этот отменится, курьеру уйдёт другой с тем же ЦБ и датой</small></span></button>
+      : delivered ? `<button type="button" class="o-dbtn" data-restore="${e(p.posting_number)}">${ic("undo")}<span><b>Вернуть в работу</b><small>Только в программе (Ozon не меняется) — статус вернётся к «Согласован» или «Новый»</small></span></button>${retMakeBtn(d)}` : `<button type="button" class="o-dbtn" data-replace="${e(p.posting_number)}">${ic("swap")}<span><b>Заменить на другой заказ</b><small>Этот отменится, курьеру уйдёт другой с тем же ЦБ и датой</small></span></button>
       <button type="button" class="o-dbtn red" data-cancelorder="${e(p.posting_number)}">${ic("ban")}<span><b>Отменить заказ</b><small>Курьеру придёт уведомление «Везти не нужно»</small></span></button>`}
   </section>`;
 }
@@ -1899,11 +1899,21 @@ async function cancelOrder(posting) {
   return true;
 }
 async function restoreOrder(posting) {
-  const d = DELIV[posting];
-  if (!d || !confirm(`Вернуть ${d.cb || posting} в работу?`)) return false;
-  DELIV[posting] = await sheetApi({action: "update", key: ADMIN(), posting, data: {status: "Новый"}});
+  const d = DELIV[posting], p = ORDERS.find(x => x.posting_number === posting);
+  if (!d) return false;
+  const fromDelivered = d.status === "Доставлен";
+  const nextStatus = agreementOf(d) ? "Согласован" : "Новый";
+  const msg = fromDelivered
+    ? `Вернуть ${d.cb || posting} в работу со статусом «${nextStatus}»?\n\nСтатус изменится только в программе (у менеджеров и курьера). В Ozon ничего не изменится.`
+    : `Вернуть ${d.cb || posting} в работу?`;
+  if (!confirm(msg)) return false;
+  const data = {status: nextStatus};
+  if (fromDelivered || (p && p.status === "delivered")) {
+    data.courier_comment = courierComment({...courierNotes(d.courier_comment), ozonEarly: {at: agreedNow()}});
+  }
+  DELIV[posting] = await sheetApi({action: "update", key: ADMIN(), posting, data});
   notifyCourier(posting, `Заказ снова в работе${d.cb ? " · " + d.cb : ""}.`);
-  toast("Заказ снова в работе ✓");
+  toast(`Заказ снова в работе («${nextStatus}») ✓`);
   return true;
 }
 // «Заменить на другой заказ»: выбор отправления, которого ещё нет у курьера, затем обычная отправка с тем же ЦБ и датой

@@ -87,16 +87,27 @@ function groupFbsPostings(postings) {
   });
 }
 
-// Для ЦБ-1560 отметку в Ozon поставили до вручения. Доставку закрывает курьер.
-function ozonConfirmsHandover(posting) {
-  return posting.status === "delivered" && posting.posting_number !== "34506625-1100-1";
+// Заказ закрыли в Ozon заранее (горели сроки), но физически плитку ещё не вручили —
+// курьер и менеджер продолжают вести его как активный, пока не отметят «Доставлен» в программе.
+function isOzonEarlyWork(row) {
+  if (!row || typeof row !== "object") return false;
+  if (row.status === "Доставлен" || row.status === "Отменён") return false;
+  return /^Ozon закрыт до вручения(?::\s*\d\d\.\d\d \d\d:\d\d)?$/m.test(String(row.courier_comment || ""));
+}
+
+// Для ЦБ-1560 и заказов, возвращённых в работу (isOzonEarlyWork), отметку в Ozon поставили до вручения. Доставку закрывает курьер.
+function ozonConfirmsHandover(posting, row) {
+  if (!posting || posting.status !== "delivered") return false;
+  if (posting.posting_number === "34506625-1100-1") return false;
+  if (isOzonEarlyWork(row)) return false;
+  return true;
 }
 
 function orderTab(posting, row) {
   if (isAlmalyFbs(posting)) return "fbs";
   if (!posting) return "cancel";
   if (posting.status === "cancelled" || (row && row.status === "Отменён")) return "cancel";
-  if (ozonConfirmsHandover(posting) || (row && row.status === "Доставлен")) return "done";
+  if (ozonConfirmsHandover(posting, row) || (row && row.status === "Доставлен")) return "done";
   if (!row) return "new";
   return "courier";
 }
@@ -105,7 +116,7 @@ function orderTab(posting, row) {
 // FBS и заказы без строки курьеру не пишем. Уже доставленное не переводим в «Отменён».
 function deliveryStatusSync(posting, row) {
   if (!posting || !row || isAlmalyFbs(posting) || isFbsSheetRow(row)) return "";
-  if (ozonConfirmsHandover(posting) && row.status !== "Доставлен") return "Доставлен";
+  if (ozonConfirmsHandover(posting, row) && row.status !== "Доставлен") return "Доставлен";
   if (posting.status === "cancelled" && (row.status === "Новый" || row.status === "Согласован")) return "Отменён";
   return "";
 }
@@ -386,5 +397,5 @@ if (typeof module !== "undefined") module.exports = {
   fbsOrderKey, fbsGroupKey, fbsSiblings, groupFbsPostings, orderTab, normalizeCb,
   loadFbsState, saveFbsState, cbSources, groupCbPicture, sharedCbPlan, fbsCbSavedText, persistSharedCb,
   setFbsStage, setFbsStageAll, applyLabelResult, requestFbsLabel, publicOzonError,
-  officialOzon, shipText, warehouseLine, fbsBoardHtml, deliveryStatusSync,
+  officialOzon, shipText, warehouseLine, fbsBoardHtml, deliveryStatusSync, isOzonEarlyWork, ozonConfirmsHandover,
 };

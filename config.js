@@ -177,13 +177,19 @@ function transferLine(t) {
   if (t.note && String(t.note).trim()) o.note = String(t.note).trim();
   return TRANSFER_LINE + JSON.stringify(o);
 }
+const OZON_EARLY_LINE = "Ozon закрыт до вручения: ";
+function parseOzonEarly(line) {
+  const m = /^Ozon закрыт до вручения:\s*(\d\d\.\d\d \d\d:\d\d)$/.exec(String(line || "").trim());
+  return m ? {at: m[1]} : null;
+}
 function courierNotes(value) {  // «Комментарий курьера» → его текст + отметки, без служебных строк
   const text = [];
-  let agreed = null, ack = null, enroute = null, onsite = null, price = "", warned = null, ozdate = null, transfer = null;
+  let agreed = null, ack = null, enroute = null, onsite = null, price = "", warned = null, ozdate = null, transfer = null, ozonEarly = null;
   for (const line of String(value || "").split("\n")) {
-    const a = parseAgreement(line), k = parseAck(line), t = parseTrip(line), oz = parseOzDate(line), tr = parseTransfer(line);
+    const a = parseAgreement(line), k = parseAck(line), t = parseTrip(line), oz = parseOzDate(line), tr = parseTransfer(line), oe = parseOzonEarly(line);
     const pm = /^Цена возврата: (\d+)$/.exec(line.trim()), wm = /^Клиент предупреждён: (\d\d\.\d\d \d\d:\d\d)$/.exec(line.trim());
     if (tr) transfer = tr;
+    else if (oe) ozonEarly = oe;
     else if (oz) ozdate = oz;
     else if (pm) price = pm[1];
     else if (wm) warned = {at: wm[1]};
@@ -193,14 +199,15 @@ function courierNotes(value) {  // «Комментарий курьера» →
     else if (t) enroute = t;
     else text.push(line);
   }
-  return {text: text.join("\n").trim(), agreed, ack, enroute, onsite, price, warned, ozdate, transfer};
+  return {text: text.join("\n").trim(), agreed, ack, enroute, onsite, price, warned, ozdate, transfer, ozonEarly};
 }
-function courierComment({text, agreed, ack, enroute, onsite, price, warned, ozdate, transfer}) {
+function courierComment({text, agreed, ack, enroute, onsite, price, warned, ozdate, transfer, ozonEarly}) {
   return [String(text || "").trim(), agreementLine(agreed), tripLine("enroute", enroute && enroute.at),
     tripLine("onsite", onsite && onsite.at), ackLine(ack),
     ozdate && /^\d\d\.\d\d\.\d{4}$/.test(ozdate.date || "") ? OZDATE + ozdate.date : "",
     /^\d+$/.test(String(price || "")) ? "Цена возврата: " + price : "",
     warned && /^\d\d\.\d\d \d\d:\d\d$/.test(warned.at || "") ? "Клиент предупреждён: " + warned.at : "",
+    ozonEarly && /^\d\d\.\d\d \d\d:\d\d$/.test(ozonEarly.at || "") ? OZON_EARLY_LINE + ozonEarly.at : "",
     transferLine(transfer)].filter(Boolean).join("\n");
 }
 function transferOf(r) {
