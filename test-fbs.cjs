@@ -51,6 +51,10 @@ assert.equal(fbs.deliveryStatusSync({status: "cancelled"}, {status: "Доста�
 assert.equal(fbs.deliveryStatusSync({status: "cancelled"}, null), "");
 assert.equal(fbs.deliveryStatusSync(eight[0], {status: "Новый", address: "Балашиха"}), "");
 assert.equal(fbs.deliveryStatusSync({status: "delivered"}, {status: "Согласован"}), "Доставлен");
+const earlyOzonDelivery = {...rfbs, posting_number: "34506625-1100-1", status: "delivered"};
+assert.equal(fbs.orderTab(earlyOzonDelivery, {status: "Согласован"}), "courier");
+assert.equal(fbs.deliveryStatusSync(earlyOzonDelivery, {status: "Согласован"}), "");
+assert.equal(fbs.orderTab(earlyOzonDelivery, {status: "Доставлен"}), "done");
 assert.equal(fbs.orderTab(eight[0], {status: "Доставлен"}), "fbs");
 assert.equal(fbs.orderTab(Object.assign({}, eight[0], {status: "delivered"}), null), "fbs");
 assert.equal(fbs.orderTab(Object.assign({}, eight[0], {status: "cancelled"}), null), "fbs");

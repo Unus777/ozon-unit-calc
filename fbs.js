@@ -87,11 +87,16 @@ function groupFbsPostings(postings) {
   });
 }
 
+// Для ЦБ-1560 отметку в Ozon поставили до вручения. Доставку закрывает курьер.
+function ozonConfirmsHandover(posting) {
+  return posting.status === "delivered" && posting.posting_number !== "34506625-1100-1";
+}
+
 function orderTab(posting, row) {
   if (isAlmalyFbs(posting)) return "fbs";
   if (!posting) return "cancel";
   if (posting.status === "cancelled" || (row && row.status === "Отменён")) return "cancel";
-  if (posting.status === "delivered" || (row && row.status === "Доставлен")) return "done";
+  if (ozonConfirmsHandover(posting) || (row && row.status === "Доставлен")) return "done";
   if (!row) return "new";
   return "courier";
 }
@@ -100,7 +105,7 @@ function orderTab(posting, row) {
 // FBS и заказы без строки курьеру не пишем. Уже доставленное не переводим в «Отменён».
 function deliveryStatusSync(posting, row) {
   if (!posting || !row || isAlmalyFbs(posting) || isFbsSheetRow(row)) return "";
-  if (posting.status === "delivered" && row.status !== "Доставлен") return "Доставлен";
+  if (ozonConfirmsHandover(posting) && row.status !== "Доставлен") return "Доставлен";
   if (posting.status === "cancelled" && (row.status === "Новый" || row.status === "Согласован")) return "Отменён";
   return "";
 }
