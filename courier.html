@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=63">
+<link rel="stylesheet" href="style.css?v=64">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -139,7 +139,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <script src="fbs.js?v=43"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
-<script src="map-boot.js?v=1"></script>
+<script src="map-boot.js?v=2"></script>
 <script>
 const $ = id => document.getElementById(id);
 const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
@@ -790,18 +790,20 @@ function initMap() {
     MAP = MapBoot.createMap({container: "map", style, center: [37.62, 55.75], zoom: 8.5,
       attributionControl: MAP_PROVIDER === "openfreemap" ? false : {compact: true},
       dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, fadeDuration: 150});
-    MapBoot.markFallback("map", MAP_PROVIDER);
+    MapBoot.syncAttrib(MAP, MAP_PROVIDER);
     MapBoot.watchTiles(MAP, MAP_STYLE === "dark", MAP_PROVIDER, next => {
       MAP_PROVIDER = next.provider;
       STYLES[MAP_STYLE] = next.style;
-      MapBoot.markFallback("map", next.provider);
+      MapBoot.syncAttrib(MAP, next.provider);
       MAP.setStyle(next.style, {diff: false});
+      MAP.once("style.load", () => MapBoot.syncAttrib(MAP, next.provider));
     });
     MAP.touchZoomRotate.disableRotation();
     MAP.keyboard.disableRotation();
     MAP.on("style.load", () => { ROUTE_KEY = ""; addRouteLayers(); if (TAB === "map") drawRoute(routeInfo(MAP_ORDER), false); });
     MAP.on("click", ev => { if (SEL && !ev.originalEvent.target.closest(".pin")) { SEL = null; drawMap(); } });  // пустая карта закрывает карточку
     await new Promise(ok => MAP.once("load", ok));
+    MapBoot.syncAttrib(MAP, MAP_PROVIDER);
   })().catch(err => { MAP_P = null; if (MAP) { MAP.remove(); MAP = null; } throw err; }));
 }
 async function mapTheme() {
@@ -809,7 +811,7 @@ async function mapTheme() {
   MAP_STYLE = styleName();
   try {
     MAP.setStyle(await mapStyle(MAP_STYLE), {diff: false});
-    MapBoot.markFallback("map", MAP_PROVIDER);
+    MapBoot.syncAttrib(MAP, MAP_PROVIDER);
   } catch {}
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", mapTheme);

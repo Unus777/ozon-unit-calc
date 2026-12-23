@@ -84,6 +84,9 @@ const planet = {tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/planet
   }
   assert.match(fs.readFileSync(__dirname + "/index.html", "utf8"), /MapBoot\.loadStyle/);
   assert.match(fs.readFileSync(__dirname + "/courier.html", "utf8"), /MapBoot\.loadStyle/);
+  assert.match(fs.readFileSync(__dirname + "/index.html", "utf8"), /MapBoot\.syncAttrib/);
+  assert.match(fs.readFileSync(__dirname + "/courier.html", "utf8"), /MapBoot\.syncAttrib/);
+  assert.match(fs.readFileSync(__dirname + "/map-boot.js", "utf8"), /AttributionControl/);
   assert.doesNotMatch(fs.readFileSync(__dirname + "/index.html", "utf8"), /tiles\.openfreemap\.org\/styles/);
   assert.doesNotMatch(fs.readFileSync(__dirname + "/courier.html", "utf8"), /tiles\.openfreemap\.org\/styles/);
   console.log("test-map-boot: ok");

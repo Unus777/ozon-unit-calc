@@ -375,6 +375,17 @@ body.maptab #driverHero,body.maptab #owed,body.maptab #notif{display:none}
 #mapbox .maplibregl-ctrl-attrib,#mapbox .maplibregl-ctrl-logo{display:none!important}
 #mapbox.map-fb .maplibregl-ctrl-attrib{display:block!important;font-size:10px}
 #mapbox:has(.mcard.show) .maplibregl-ctrl-bottom-right,#mapbox:has(.msheet[data-state="open"]) .maplibregl-ctrl-bottom-right{bottom:0}
+body.maptab #mapbox.map-fb .maplibregl-ctrl-bottom-right,
+body.maptab #mapbox.map-fb:has(.mcard.show) .maplibregl-ctrl-bottom-right,
+body.maptab #mapbox.map-fb:has(.msheet[data-state="open"]) .maplibregl-ctrl-bottom-right{
+  bottom:calc(var(--tray-base) + var(--peek) + 8px);right:var(--map-x);z-index:5}
+.map-fb .maplibregl-ctrl-attrib.maplibregl-compact,.map-fb .maplibregl-ctrl-attrib.maplibregl-compact-show{
+  background:color-mix(in srgb,var(--card) 86%,transparent)!important;color:var(--fg)!important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 12%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.map-fb .maplibregl-ctrl-attrib a{color:var(--fg)}
+.map-fb .maplibregl-ctrl-attrib-button{background-color:transparent}
+:root[data-theme="dark"] .map-fb .maplibregl-ctrl-attrib-button{filter:invert(1)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .map-fb .maplibregl-ctrl-attrib-button{filter:invert(1)}}
 .map-err{position:absolute;inset:0;z-index:500;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px 24px calc(var(--peek) + 24px);text-align:center;color:var(--mut)}
 .map-err b{color:var(--fg);font-size:15px}.map-err span{font-size:13px}
 /* верх: легенда и кнопки */

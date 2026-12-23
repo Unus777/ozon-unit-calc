@@ -52,8 +52,8 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=63">
-<link rel="stylesheet" href="manager.css?v=23">
+<link rel="stylesheet" href="style.css?v=64">
+<link rel="stylesheet" href="manager.css?v=24">
 <style id="rubm2-css">/* ставки ₽/м² и флаг маржи — здесь, чтобы не трогать style.css/manager.css (их версия закреплена тестами и courier.html) */
 .m-ratesform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .m-ratesform label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
@@ -263,7 +263,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <script src="days.js?v=2"></script>
 <script src="dealers.js?v=14"></script>
 <script src="couriers.js?v=10"></script>
-<script src="map-boot.js?v=1"></script>
+<script src="map-boot.js?v=2"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
 // Статусы Ozon → понятные этапы; неизвестный статус показываем как есть
@@ -1038,11 +1038,11 @@ function drawOwnerMap(focusMe = false) {
     OMAP = MapBoot.createMap({container: "omap", style: got.style,
       center: [37.62, 55.75], zoom: 9, attributionControl: got.provider === "openfreemap" ? false : {compact: true},
       dragRotate: false, pitchWithRotate: false});
-    MapBoot.markFallback("omap", got.provider);
+    MapBoot.syncAttrib(OMAP, got.provider);
     MapBoot.watchTiles(OMAP, dark, got.provider, next => {
-      MapBoot.markFallback("omap", next.provider);
+      MapBoot.syncAttrib(OMAP, next.provider);
       OMAP.setStyle(next.style, {diff: false});
-      OMAP.once("style.load", () => { ROUTE_KEYS = {}; drawOwnerMap(); });
+      OMAP.once("style.load", () => { MapBoot.syncAttrib(OMAP, next.provider); ROUTE_KEYS = {}; drawOwnerMap(); });
     });
     OMAP.on("click", () => {
       const open = !$("omOptions").hidden;
@@ -1050,6 +1050,7 @@ function drawOwnerMap(focusMe = false) {
       if (open) drawOwnerMap();
     });
     await new Promise(ok => OMAP.once("load", ok));
+    MapBoot.syncAttrib(OMAP, got.provider);
     ROUTE_KEYS = {};
     $("omapLoad").classList.add("out");
   })().catch(err => { OMAP_P = null; $("omapLoad").innerHTML = `<b>${e(MapBoot.explainMapError(err, "Карта"))}</b>`; }));

@@ -148,8 +148,8 @@ box-shadow:var(--sh1),inset 0 0 0 1px var(--line)}
 .m-map{position:relative;height:220px;border-radius:var(--r3);overflow:hidden;background:var(--soft);box-shadow:var(--sh2),inset 0 0 0 1px var(--line);isolation:isolate}
 #omap{position:absolute;inset:0;height:auto!important;background:var(--soft)}
 .m-map .maplibregl-ctrl-attrib,.m-map .maplibregl-ctrl-logo{display:none!important}
-.m-map.map-fb .maplibregl-ctrl-attrib{display:block!important;font-size:10px;background:color-mix(in srgb,var(--card) 82%,transparent)}
-body[data-view=map] .m-map.map-fb .maplibregl-ctrl-bottom-right{bottom:calc(var(--om-tray) + 58px);z-index:5}
+.m-map.map-fb .maplibregl-ctrl-attrib{display:block!important;font-size:10px}
+body[data-view=map] .m-map.map-fb .maplibregl-ctrl-bottom-right{bottom:calc(var(--om-tray) + 72px);right:var(--om-x);z-index:6}
 .m-map .maplibregl-ctrl-group{border-radius:12px;box-shadow:var(--sh2)!important;overflow:hidden}
 .m-map .maplibregl-ctrl-group button{width:36px;height:36px;min-height:36px}
 .m-mapload{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--mut);font-size:13px;font-weight:600;

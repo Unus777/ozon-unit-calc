@@ -1,6 +1,7 @@
 // Загрузка MapLibre и стиля карты: локальная библиотека, проверка ответа, запасные тайлы без Cloudflare.
 (function (root) {
   const LIB = {js: "vendor/maplibre-gl/maplibre-gl.js?v=1", css: "vendor/maplibre-gl/maplibre-gl.css?v=1"};
+  const ATTR = "data-map-attrib";
   const OFM = "https://tiles.openfreemap.org";
   const VT = "https://tiles.versatiles.org";
   const TIMEOUT = 8000;
@@ -131,6 +132,27 @@
     if (box) box.classList.toggle("map-fb", provider && provider !== "openfreemap");
   }
 
+  function collapseAttrib(map) {
+    const el = map && map.getContainer && map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+    if (!el) return;
+    el.classList.add("maplibregl-compact");
+    el.classList.remove("maplibregl-compact-show");
+    el.removeAttribute("open");
+  }
+
+  function syncAttrib(map, provider) {
+    if (!map) return;
+    markFallback(map.getContainer(), provider);
+    if (!provider || provider === "openfreemap") return;
+    const box = map.getContainer();
+    if (!box.querySelector(".maplibregl-ctrl-attrib") && root.maplibregl && root.maplibregl.AttributionControl) {
+      map.addControl(new root.maplibregl.AttributionControl({compact: true}), "bottom-right");
+      box.setAttribute(ATTR, "1");
+    }
+    collapseAttrib(map);
+    map.once("idle", () => collapseAttrib(map));
+  }
+
   function watchTiles(map, dark, provider, apply) {
     if (!map || provider === "local") return;
     let switched = false;
@@ -152,5 +174,6 @@
   }
 
   root.MapBoot = {LIB, TIMEOUT, fetchJson, loadStyle, fallbackStyle, loadLib, russify, localStyle,
-    explainMapError, markFallback, watchTiles, createMap, clearCache: () => { for (const k of Object.keys(cache)) delete cache[k]; }};
+    explainMapError, markFallback, syncAttrib, collapseAttrib, watchTiles, createMap,
+    clearCache: () => { for (const k of Object.keys(cache)) delete cache[k]; }};
 })(typeof window !== "undefined" ? window : globalThis);

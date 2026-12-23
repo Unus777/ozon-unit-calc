@@ -475,10 +475,10 @@ t("config.js: sourceMeta, sourceBadge, deliveryComment с src и eac_required", 
   });
   t("кеш: sw.js v70-manager-map и новые ?v=", () => {
     const sw = read("sw.js");
-    assert.match(sw, /SW_VERSION = "v74-map-tiles"/);
+    assert.match(sw, /SW_VERSION = "v75-map-attrib"/);
     assert.match(sw, /config\.js\?v=57/);
-    for (const s of ["config.js?v=57", "style.css?v=63", "manager.css?v=23"]) assert.ok(idx.includes(s), s);
-    for (const s of ["config.js?v=57", "style.css?v=63"]) assert.ok(cr.includes(s), s);
+    for (const s of ["config.js?v=57", "style.css?v=64", "manager.css?v=24"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=57", "style.css?v=64"]) assert.ok(cr.includes(s), s);
   });
   console.log("test-sources: ok (" + n + " проверок)");
 })().catch(err => { console.error(err); process.exit(1); });
