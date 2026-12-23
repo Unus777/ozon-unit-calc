@@ -52,7 +52,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 @media(prefers-reduced-motion:reduce){.sp-logo,.sp-logo::before,.sp-logo::after,.sp-road::before,.sp-truck,.sp-truck svg,.sp-bar i,.sp-bar i::after{animation:none}.sp-bar i{width:62%}
 .sp-logo::before,.sp-logo::after{display:none}.sp-truck{transform:translateX(69px)}#splash,.sp-in{transition:none}}
 </style>
-<link rel="stylesheet" href="style.css?v=62">
+<link rel="stylesheet" href="style.css?v=63">
 <link rel="icon" href="icons/courier.svg?v=39" type="image/svg+xml">
 <link rel="icon" href="icons/courier-32.png?v=39" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/courier-180.png?v=39" sizes="180x180">
@@ -139,6 +139,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <script src="fbs.js?v=43"></script>
 <script src="push.js?v=39"></script>
 <script src="alarm.js?v=39"></script>
+<script src="map-boot.js?v=1"></script>
 <script>
 const $ = id => document.getElementById(id);
 const e = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
@@ -697,8 +698,6 @@ function draw(anim) {
 // снизу шторка со списком остановок. Маршрут по дорогам — публичный OSRM; не ответил за 6 с — пунктир по прямой.
 let ME = null, ME_ACC = 0, GEO_ASKED = false, SEL = null;
 let MAP = null, MAP_P = null, MAP_STYLE = "", PINS = new Map(), ME_PIN = null, FIT_KEY = "", ROUTE_KEY = "", MS_STATE = "peek";
-const MAPLIBRE = {js: "https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js", jsSri: "sha384-5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp",
-  css: "https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css", cssSri: "sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"};
 const km = (a, b) => {  // расстояние по прямой, км
   const R = 6371, rad = x => x * Math.PI / 180, dLat = rad(b[0] - a[0]), dLon = rad(b[1] - a[1]);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLon / 2) ** 2;
@@ -715,24 +714,21 @@ function routeOrder(points, start) {
   }
   return out;
 }
-const loadLib = () => new Promise((ok, fail) => {
-  if (window.maplibregl) return ok();
-  const css = Object.assign(document.createElement("link"), {rel: "stylesheet", href: MAPLIBRE.css, integrity: MAPLIBRE.cssSri, crossOrigin: "anonymous"});
-  const js = Object.assign(document.createElement("script"), {src: MAPLIBRE.js, integrity: MAPLIBRE.jsSri, crossOrigin: "anonymous"});
-  js.onload = ok;
-  js.onerror = () => { css.remove(); js.remove(); fail(new Error("Карта не загрузилась — проверьте интернет")); };
-  document.head.append(css, js);
-});
+const loadLib = () => MapBoot.loadLib();
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
 // Стиль OpenFreeMap: светлый Positron / тёмный Dark; подписи — по-русски (name:ru), иначе местное название
 const STYLES = {};
+let MAP_PROVIDER = "";
 const styleName = () => isDark() ? "dark" : "positron";
 async function mapStyle(name) {
   if (STYLES[name]) return STYLES[name];
-  const s = await (await fetch(`https://tiles.openfreemap.org/styles/${name}`)).json();
-  for (const l of s.layers) if (l.layout && l.layout["text-field"]) l.layout["text-field"] = ["coalesce", ["get", "name:ru"], ["get", "name"]];
-  s.attribution = "";  // подпись OpenFreeMap убрана с экрана
-  for (const src of Object.values(s.sources || {})) if (src && typeof src === "object") src.attribution = "";
+  const got = await MapBoot.loadStyle(name === "dark");
+  MAP_PROVIDER = got.provider;
+  const s = got.style;
+  if (got.provider === "openfreemap") {  // подпись OpenFreeMap убрана с экрана, у запасной карты оставляем OSM
+    s.attribution = "";
+    for (const src of Object.values(s.sources || {})) if (src && typeof src === "object") src.attribution = "";
+  }
   return STYLES[name] = s;
 }
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -791,8 +787,16 @@ function initMap() {
     await loadLib();
     MAP_STYLE = styleName();
     const style = await mapStyle(MAP_STYLE);
-    MAP = new maplibregl.Map({container: "map", style, center: [37.62, 55.75], zoom: 8.5, attributionControl: false,
+    MAP = MapBoot.createMap({container: "map", style, center: [37.62, 55.75], zoom: 8.5,
+      attributionControl: MAP_PROVIDER === "openfreemap" ? false : {compact: true},
       dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, fadeDuration: 150});
+    MapBoot.markFallback("map", MAP_PROVIDER);
+    MapBoot.watchTiles(MAP, MAP_STYLE === "dark", MAP_PROVIDER, next => {
+      MAP_PROVIDER = next.provider;
+      STYLES[MAP_STYLE] = next.style;
+      MapBoot.markFallback("map", next.provider);
+      MAP.setStyle(next.style, {diff: false});
+    });
     MAP.touchZoomRotate.disableRotation();
     MAP.keyboard.disableRotation();
     MAP.on("style.load", () => { ROUTE_KEY = ""; addRouteLayers(); if (TAB === "map") drawRoute(routeInfo(MAP_ORDER), false); });
@@ -803,7 +807,10 @@ function initMap() {
 async function mapTheme() {
   if (!MAP || styleName() === MAP_STYLE) return;
   MAP_STYLE = styleName();
-  try { MAP.setStyle(await mapStyle(MAP_STYLE), {diff: false}); } catch {}
+  try {
+    MAP.setStyle(await mapStyle(MAP_STYLE), {diff: false});
+    MapBoot.markFallback("map", MAP_PROVIDER);
+  } catch {}
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", mapTheme);
 const circle = (ll, m) => ({type: "Polygon", coordinates: [Array.from({length: 49}, (_, i) => {
@@ -1085,7 +1092,7 @@ function drawMap(focusMe = false) {
   }).catch(err => {
     if (TAB !== "map" || MAP_ORDER !== order) return;
     $("mapLoad").classList.add("out");
-    if (!$("map").querySelector(".map-err")) $("map").insertAdjacentHTML("beforeend", `<div class="map-err">${ic("map", "l")}<b>${e(err.message || "Карта не загрузилась")}</b><span>Список остановок работает и без карты</span></div>`);
+    if (!$("map").querySelector(".map-err")) $("map").insertAdjacentHTML("beforeend", `<div class="map-err">${ic("map", "l")}<b>${e(MapBoot.explainMapError(err, "Карта"))}</b><span>Список остановок работает и без карты</span></div>`);
   });
 }
 

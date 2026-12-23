@@ -259,7 +259,9 @@ assert.match(read("sw.js"), /config\.js\?v=57/);
 assert.match(read('style.css'), /@media \(min-width: 1100px\)/);
 assert.match(read('index.html'), /desk-split/);
 assert.match(read('courier.html'), /min-width: 1100px/);
-assert.match(read("courier.html"), /maplibre-gl@5\.24\.0\/dist\/maplibre-gl\.js/);
+assert.match(read("courier.html"), /map-boot\.js\?v=1/);
+assert.match(read("map-boot.js"), /vendor\/maplibre-gl\/maplibre-gl\.js/);
+assert.doesNotMatch(read("courier.html") + read("index.html"), /unpkg\.com\/maplibre-gl/);
 assert.doesNotMatch(read("courier.html"), /map-widget|api-maps\.yandex/);  // карта без виджета Яндекса и рекламы
 assert.doesNotThrow(() => new vm.Script(read('alarm.js')));
 
