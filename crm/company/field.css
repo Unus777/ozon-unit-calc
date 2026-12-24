@@ -1,0 +1,64 @@
+/* Mobile staff see either their queue or one job. Larger screens keep both. */
+.field-pane .field-back{display:none}
+.field-pane .detail-card{grid-template-columns:minmax(0,1fr);gap:12px}
+.field-pane .detail-card>*{min-width:0}
+.field-pane .detail-card .facts{margin-bottom:0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.field-pane .facts>div{padding:10px}
+.field-pane .facts b{margin-top:5px}
+.field-pane .field-address{font-size:17px;line-height:1.35}
+.field-pane .field-tip{color:var(--ink2);font-size:13px;margin:0}
+.field-pane .field-files{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--mut)}
+.field-pane .field-pdf,.field-pane .field-load{flex:1;background:var(--acc-bg);color:var(--acc)}
+.field-pane .line-box{flex-wrap:wrap;gap:7px}
+.field-pane .line-box>div{flex-wrap:wrap}
+.field-pane .opnote{display:block}
+.field-pane .detail-card .wh-big-btn{min-height:48px}
+.field-pane .detail-card .btn{min-height:40px}
+.field-pane .detail-box{padding:10px 12px;gap:4px}
+.field-pane .detail-box .detail-kv>span:first-child b{text-align:left}
+.field-pane .cour-link-row .btn{flex:1;white-space:nowrap}
+.field-pane .ocard:focus-visible{outline:2px solid var(--acc)}
+.field-pane .empty-state{display:grid;justify-items:center;gap:10px}
+.field-pane summary{cursor:pointer;color:var(--acc);padding:6px 0;font-size:14px}
+.field-pane .ocard-main b{font-size:15px}
+.field-pane .ocard-foot{font-size:12px}
+.field-confirm{width:min(380px,calc(100% - 32px));margin:auto;border-radius:20px;box-shadow:var(--sh3);border:1px solid var(--line);background:var(--card);color:var(--fg);padding:20px}
+.field-confirm form{display:grid;gap:12px;overflow-wrap:anywhere}
+.field-confirm h2{font-size:19px}
+.field-confirm b{font-size:14px;color:var(--ink2)}
+.field-confirm p{font-size:14px;margin:0 0 5px;color:var(--ink2)}
+.field-confirm::backdrop{background:#050a1685}
+.field-confirm .btn{white-space:normal;height:auto;min-height:44px}
+@media(min-width:960px){
+ .field-pane .crm-split{grid-template-columns:minmax(0,1.12fr) minmax(390px,1fr)}
+ .field-pane .crm-right.always{max-height:calc(100dvh - var(--top) - 30px);overflow:auto;scrollbar-width:thin}
+}
+@media(max-width:959px){
+ .field-pane .crm-split:has(.crm-right.always) .crm-left{max-height:none;overflow:visible}
+ .field-pane:not(.field-open) .crm-right.always,
+ .field-pane.field-open :is(.opstats,.bar,.crm-left){display:none}
+ .field-pane .field-back{display:inline-flex;width:fit-content;justify-self:start;min-height:40px}
+ .field-pane .crm-right.always{gap:9px}
+ .field-pane .crm-left{gap:10px}
+ .field-pane .ocard{padding:13px;gap:6px}
+ .field-pane .ocard.sel{box-shadow:inset 0 0 0 1px var(--line),var(--sh1)}
+ .field-pane .search input{font-size:16px}
+ .field-pane .chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:none}
+ .field-pane .chips .chip{flex-shrink:0;min-height:36px}
+ .field-pane .opstats{gap:8px;margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .field-pane .opstat{padding:11px 12px}
+ .field-pane .opicon{display:none}
+ .field-pane .opstat b{font-size:17px}
+ .field-pane .bar{margin-bottom:10px}
+ #pane-warehouse.field-pane .opstats{display:none}
+ #pane-courier.field-pane .opstat:nth-child(-n+2){display:none}
+ .field-pane .detail-card .optrack span{font-size:10px}
+ .field-pane .cour-link-row .btn{min-width:76px;padding:8px}
+}
+@media(max-width:359px){
+ .field-pane .optrack span{font-size:9px}
+ .field-pane .detail-card{padding:11px}
+ .field-pane .facts>div{padding:7px}
+ .field-pane .facts b{font-size:13px}
+ .field-pane .detail-card .btn{font-size:13px}
+}

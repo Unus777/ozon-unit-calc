@@ -1,0 +1,77 @@
+/* The company shell owns navigation, page gutters and theme switching. */
+html:has(body.company), body.mgr.company {background:transparent!important}
+body.mgr.company {
+  --bg:#f5f4f0;
+  --bg2:#eae8e2;
+  --soft:#f1f0ec;
+  --acc:#3b5bdb;
+  --acc-bg:#3b5bdb18;
+  --fg:#0b1220;
+  --mut:#616b7b;
+  --sh2:0 1px 3px #0b12200c,0 5px 16px -9px #0b12201a;
+  --sh3:0 2px 4px #0b122011,0 7px 20px -9px #0b122023;
+  padding:0!important;
+  margin:0;
+}
+:root[data-theme="dark"] body.mgr.company {
+  --bg:#0a0d14;
+  --bg2:#192030;
+  --acc:#8da4ff;
+  --acc-bg:#6f8bff21;
+  --soft:#192030;
+  --card:#111622;
+  --fg:#eceff6;
+  --mut:#9ba7be;
+}
+.company main {padding:1px 1px 24px;margin:0;max-width:none}
+body.company[data-view="orders"] .o-head {
+  display:grid;grid-template-columns:auto minmax(240px,1fr);align-items:center;
+  padding:0;margin:0;gap:12px;background:none;position:static
+}
+.company .m-search {margin:0;height:46px;padding-right:10px;min-width:0}
+.company .m-search input {min-width:0;width:100%;font-size:14px}
+.company .dispatch-tools {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 17px}
+.company select {color:var(--fg);font:600 13px/1.2 var(--font);border-radius:11px;
+  border:1px solid var(--line2);background-color:var(--card);padding:8px 10px;
+  width:auto;min-width:0;max-width:100%;height:39px;min-height:39px}
+.company .dispatch-tools .m-btn {min-height:39px;height:39px;padding:6px 12px;font-size:13px}
+.company #dispatchMap {margin-left:auto;order:2}
+.company #dispatchClear {order:1}
+.company .o-cards {grid-template-columns:repeat(auto-fill,minmax(min(100%,333px),1fr));gap:13px}
+.company .o-card[data-card] {gap:9px;align-content:start;padding:15px;border-radius:16px;overflow-wrap:anywhere}
+.company .o-card[data-card] .o-when {font-size:13px;flex-basis:152px}
+.company .o-card[data-card].late .o-when {flex-basis:195px}
+.company .o-card[data-card] .o-addr b {font-size:17px}
+.company .o-pill {font-size:12px}
+.company .dispatch-recipient {color:var(--ink2);font-size:14px}
+.company .o-card .o-meta {gap:5px 10px;font-size:12.5px;color:var(--mut)}
+.company .order-links {align-items:center;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr) auto;
+  padding-top:9px;border-top:1px solid var(--line)}
+.company .order-links .m-btn {min-height:36px;font-size:13px;padding:6px 10px}
+.company .dispatch-person {display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.company .dispatch-person .ic {color:var(--acc)}
+.company .o-card:focus-within {outline:2px solid var(--acc);outline-offset:-2px}
+.company #orders {margin:0}
+@supports (grid-template-rows:subgrid) {
+  .company .o-cards .o-card[data-card] {
+    display:grid;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:subgrid;grid-row:span 6;
+  }
+  .company .o-cards .o-card[data-card] .order-footer {align-self:end}
+  .company .o-cards .o-card[data-card] .o-card-h {align-self:start}
+}
+@media(max-width:850px) {
+  body.company[data-view="orders"] .o-head {grid-template-columns:minmax(0,1fr);gap:9px}
+  .company .dispatch-tools {margin:9px 0 14px}
+  .company .m-search input,.company select {font-size:16px}
+  .company .m-search input::placeholder {font-size:13px}
+}
+@media(max-width:480px) {
+  .company #otabs {gap:3px}
+  .company #otabs button {height:35px;min-height:35px;font-size:13px}
+  .company .dispatch-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .company .dispatch-tools select {width:100%;padding-inline:6px;font-size:14px}
+  .company #dispatchMap {margin:0;grid-column:span 2}
+  .company .dispatch-tools:has(#dispatchClear:not([hidden])) #dispatchMap {grid-column:auto}
+  .company .o-card[data-card] {padding:13px}
+}
