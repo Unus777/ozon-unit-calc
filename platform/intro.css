@@ -87,10 +87,9 @@
 #unitIntro.entered-crm::before { opacity:0; }
 #unitIntro .hero-logo-rig { pointer-events:none; }
 @media (max-width:719px) {
+  .mgr .m-top .logo.m-mob.unit-logo { display:grid; width:78px; }
   .mgr .m-top .grow { transition:opacity .22s ease; }
   .mgr.unit-arriving .m-top .grow { opacity:0; }
-  #unitIntro.arrival-glint .hero-logo-rig { animation:unit-intro-out .18s ease .42s forwards; }
-  @keyframes unit-intro-out { to { opacity:0 } }
 }
 @media (prefers-reduced-motion:reduce) {
   #unitIntro { display:none; }
