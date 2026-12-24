@@ -1,0 +1,80 @@
+/* Working delivery CRM views. All selectors are local to the two read-only lists. */
+.pl-panel {background:var(--card);border:1px solid var(--line);border-radius:var(--r3);box-shadow:var(--sh1);overflow:hidden;font-size:14px;min-width:0}
+.pl-panel .pl-tools {display:flex;align-items:center;gap:10px;padding:16px;flex-wrap:wrap}
+.pl-tools :is(label,select) {margin:0;display:flex;align-items:center;gap:8px;min-width:0;width:auto;min-height:42px;border-radius:12px;padding:0 12px;color:var(--ink2);background:var(--soft);border:1px solid transparent;font:500 14px var(--font)}
+.pl-tools :is(label:focus-within,select:focus-visible) {outline:0;border-color:var(--acc)}
+.pl-tools .pl-search {flex:1 1 270px;color:var(--mut)}
+.pl-tools input {min-width:0;width:100%;margin:0;padding:0;min-height:40px;height:auto;color:var(--fg);font:500 14px var(--font);border:0;background:transparent;box-shadow:none}
+.pl-tools input:focus {border:0;box-shadow:none;outline:0}
+.pl-tools input[type=date] {width:124px;font-variant-numeric:tabular-nums}
+.pl-tools .ic,.pl-panel .ic {flex-shrink:0;width:17px;height:17px}
+.pl-panel button {font:600 14px var(--font);min-height:36px;padding:0 4px;border:0;border-radius:9px;color:var(--acc);background:transparent;box-shadow:none}
+.pl-panel button:hover {background:var(--acc-bg)}
+.pl-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 16px}
+.pl-content {--pl-tone:var(--acc)}
+.pl-work {--pl-tone:var(--amber)}
+.pl-cancel {--pl-tone:var(--red)}
+.pl-done {--pl-tone:var(--green)}
+.pl-stats button {width:auto;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;color:var(--ink2);border:1px solid var(--line2);border-radius:var(--r2);font-size:13px;font-weight:500;min-height:0}
+.pl-stats button[aria-pressed=true] {border-color:var(--pl-tone);background:color-mix(in srgb,var(--pl-tone) 7%,transparent)}
+.pl-stats b {font-weight:700;font-size:24px;color:var(--pl-tone);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.pl-content .pl-hint {font-size:12.5px;line-height:1.55;padding:0 18px 14px;color:var(--mut);margin:0}
+.pl-stats + .pl-hint {padding-top:14px}
+.pl-content table {margin:0;width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
+.pl-content :is(td,th) {text-align:left;padding:12px 14px;white-space:normal;overflow-wrap:anywhere;border:0;border-top:1px solid var(--line);vertical-align:middle}
+.pl-content td {font-weight:500;color:var(--ink2);font-variant-numeric:tabular-nums}
+.pl-content :is(th,.pl-head) {font-size:12px;font-weight:600;line-height:1.4;color:var(--mut);background:var(--soft)}
+.pl-content th:first-child {width:15%}
+.pl-content th:nth-child(2) {width:27%}
+.pl-content th:last-child {width:19%}
+.pl-content td:last-child,.pl-content th:last-child {text-align:right}
+.pl-content .pl-status {color:var(--pl-tone);background:color-mix(in srgb,var(--pl-tone) 10%,transparent);font-size:12px;line-height:1.4;font-weight:650;padding:5px 10px;display:inline-block;border-radius:999px;max-width:100%;text-align:center;overflow-wrap:anywhere}
+.pl-content .pl-link {display:inline-flex;justify-content:flex-start;width:auto;max-width:100%;text-align:left;overflow-wrap:anywhere;padding:4px 0;white-space:normal;gap:3px}
+.pl-content .pl-link .ic {width:14px;height:14px}
+.pl-head {display:flex;justify-content:space-between;padding:10px 49px 10px 18px}
+.pl-content details {margin:0;padding:0;border:none;border-top:1px solid var(--line);background:transparent}
+.pl-content summary {cursor:pointer;list-style:none;padding:14px 18px;display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;color:var(--fg)}
+.pl-content summary::-webkit-details-marker {display:none}
+.pl-content details[open] summary,.pl-content summary:hover {background:var(--acc-bg)}
+.pl-content summary>.ic {color:var(--mut)}
+.pl-content details[open] summary>.ic {transform:rotate(90deg)}
+.pl-avatar {width:39px;height:39px;border-radius:13px;background:var(--acc-bg);color:var(--acc);display:grid;place-items:center;font-size:17px;font-weight:700}
+.pl-name {min-width:0;overflow-wrap:anywhere}
+.pl-content small {display:block;font-size:12.5px;color:var(--mut);font-weight:450;margin-top:3px;line-height:1.45}
+.pl-name small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-count {text-align:right;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.pl-item {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:8px 18px 12px 71px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.pl-empty {text-align:center;padding:36px 20px;font-size:15px;color:var(--mut)}
+.pl-content .pl-more {display:flex;justify-content:center;min-height:48px;width:100%;border-top:1px solid var(--line);border-radius:0}
+
+@media(max-width:800px),(min-width:1024px) and (max-width:1140px) {
+  .pl-tools input,.pl-tools select {font-size:16px}
+  .pl-content table,.pl-content tbody {display:block}
+  .pl-content thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .pl-content tr {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:4px 10px;border-top:1px solid var(--line);padding:10px 14px 14px}
+  .pl-content td {display:block;border:0;padding:0;font-size:13px;color:var(--mut)}
+  .pl-content td:nth-child(1) {grid-area:2/2;text-align:right}
+  .pl-content td:nth-child(2) {grid-area:1/1;color:var(--fg)}
+  .pl-content td:nth-child(3) {grid-area:2/1}
+  .pl-content td:nth-child(4) {grid-area:3/1/4/-1;color:var(--ink2)}
+  .pl-content td:nth-child(5) {grid-area:1/2}
+  .pl-content .pl-link {min-height:40px}
+}
+@media(max-width:640px) {
+  .pl-panel .pl-tools {padding:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .pl-tools :is(label,select) {padding:0 8px;gap:5px;font-size:14px}
+  .pl-tools .pl-search {grid-column:1/-1}
+  .pl-tools select {grid-area:2/1/3/3;width:calc(100% - 88px)}
+  .pl-tools [data-pl-reset] {grid-area:2/2;justify-self:end;width:auto}
+  .pl-tools input[type=date] {font-size:13px;flex:1;width:100%}
+  .pl-stats {padding:0 12px;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .pl-stats button {padding:9px 10px;font-size:12px;border-radius:12px}
+  .pl-stats b {font-size:20px}
+  .pl-content .pl-hint {padding-left:14px;padding-right:14px;font-size:12px}
+  .pl-content summary {padding:12px;gap:9px}
+  .pl-head {padding-left:12px;padding-right:38px}
+  .pl-avatar {width:32px;height:32px;font-size:15px;border-radius:11px}
+  .pl-content small {font-size:12px}
+  .pl-item {padding-left:14px;padding-right:14px}
+  .pl-content .pl-status {padding:4px 8px;font-size:11.5px}
+}

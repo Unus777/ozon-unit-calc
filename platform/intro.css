@@ -1,0 +1,98 @@
+/* Единая платформа. Заставка Antigravity от 24.12.2026. */
+
+#unitIntro {
+  --st-ink: #0E131F;
+  --st-mut: rgba(14, 19, 31, 0.54);
+  --st-card: rgba(255, 255, 255, 0.92);
+  --st-line: rgba(14, 19, 31, 0.09);
+  --st-inp: rgba(14, 19, 31, 0.035);
+  --st-red: #E51928;
+  --page-bg:
+    radial-gradient(65% 58% at 50% 44%, rgba(255, 255, 255, 0.95) 0%, transparent 74%),
+    radial-gradient(36% 34% at 42% 46%, rgba(229, 25, 40, 0.055) 0%, transparent 70%),
+    linear-gradient(180deg, #FAF9F5 0%, #ECE9DF 100%);
+}
+#unitIntro.dark {
+  --st-ink: #F5F7FC;
+  --st-mut: rgba(214, 222, 240, 0.56);
+  --st-card: rgba(17, 23, 37, 0.86);
+  --st-line: rgba(255, 255, 255, 0.085);
+  --st-inp: rgba(255, 255, 255, 0.045);
+  --st-red: #EF1C2C;
+  --page-bg:
+    radial-gradient(65% 58% at 50% 44%, rgba(255, 255, 255, 0.038) 0%, transparent 72%),
+    radial-gradient(36% 34% at 42% 46%, rgba(239, 28, 44, 0.085) 0%, transparent 70%),
+    linear-gradient(180deg, #0B101B 0%, #06080E 100%);
+}
+#unitIntro .hero-logo-rig {
+  position: fixed; left: 0; top: 0; width: 420px;
+  transform-origin: 0 0; z-index: 40; will-change: transform;
+  transition: transform 0.74s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#unitIntro .hero-logo-rig.no-trans { transition: none !important; }
+#unitIntro.on-dark-sidebar .chev-lower, #unitIntro.on-dark-sidebar .let-top { fill: #F5F7FC; }
+
+#unitIntro .logo-svg { width: 100%; height: auto; display: block; overflow: visible; }
+#unitIntro .emblem-carry { transform: translate(186px, 0) scale(1.16); transform-origin: 123px 313px; }
+#unitIntro .chev-upper { fill: var(--st-red); opacity: 0; transform: translate(-34px, 30px); }
+#unitIntro .chev-lower { fill: var(--st-ink); opacity: 0; transform: translate(34px, -30px); transition: fill 0.55s ease; }
+#unitIntro .core-flash { fill: var(--st-red); opacity: 0; filter: blur(6px); }
+#unitIntro .let-top { fill: var(--st-ink); opacity: 0; transform: translate(-10px, 16px); transition: fill 0.55s ease; }
+#unitIntro .let-bot { fill: var(--st-red); opacity: 0; transform: translate(-8px, 13px); }
+#unitIntro .glaze-bar { transform: translateX(-260px) skewX(-24deg); opacity: 0; }
+
+#unitIntro .hero-caption {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, 82px);
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  opacity: 0; z-index: 32; pointer-events: none; transition: opacity 0.32s ease, transform 0.32s ease;
+}
+#unitIntro .hero-tag { font-size: clamp(9px, 2.85vw, 12px); white-space: nowrap; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: var(--st-mut); }
+#unitIntro .hero-rule { width: 128px; height: 1.5px; border-radius: 99px; background: var(--st-line); overflow: hidden; position: relative; }
+#unitIntro .hero-rule i { position: absolute; inset: 0 auto 0 0; width: 0%; background: linear-gradient(90deg, transparent, var(--st-red), var(--st-ink)); }
+#unitIntro.entered-crm .hero-caption { opacity: 0 !important; transform: translate(-50%, 68px) !important; }
+
+#unitIntro.run .core-flash { animation: unit-k-core 0.75s cubic-bezier(0.16,1,0.3,1) 0.38s forwards; }
+#unitIntro.run .chev-upper { animation: unit-k-chev-up 0.66s cubic-bezier(0.16,1,0.3,1) 0.08s forwards; }
+#unitIntro.run .chev-lower { animation: unit-k-chev-low 0.66s cubic-bezier(0.16,1,0.3,1) 0.13s forwards; }
+#unitIntro.run .emblem-carry { animation: unit-k-emblem-glide 0.78s cubic-bezier(0.22,1,0.36,1) 0.58s forwards; }
+#unitIntro.run .let-top { animation: unit-k-letter 0.56s cubic-bezier(0.16,1,0.3,1) calc(0.68s + var(--i)*0.042s) forwards; }
+#unitIntro.run .let-bot { animation: unit-k-letter 0.54s cubic-bezier(0.16,1,0.3,1) calc(0.80s + var(--i)*0.036s) forwards; }
+#unitIntro.run .glaze-bar { animation: unit-k-glaze 0.98s cubic-bezier(0.25,0.8,0.25,1) 1.16s forwards; }
+#unitIntro.arrival-glint .glaze-bar { animation: unit-k-glaze-arrive 0.75s cubic-bezier(0.25,0.8,0.25,1) 0s forwards; }
+#unitIntro.run .hero-caption { animation: unit-k-cap 0.55s cubic-bezier(0.16,1,0.3,1) 0.96s forwards; }
+#unitIntro.run .hero-rule i { animation: unit-k-rule 0.95s cubic-bezier(0.22,1,0.36,1) 0.98s forwards; }
+
+@keyframes unit-k-core { 0%{opacity:0;transform:scale(.92);transform-origin:123px 313px} 35%{opacity:.52;transform:scale(1.04);transform-origin:123px 313px} 100%{opacity:0;transform:scale(1.18);transform-origin:123px 313px} }
+@keyframes unit-k-chev-up { 0%{opacity:0;transform:translate(-36px,31px) scale(.94)} 72%{opacity:1;transform:translate(1.2px,-1px) scale(1.01)} 100%{opacity:1;transform:none} }
+@keyframes unit-k-chev-low { 0%{opacity:0;transform:translate(36px,-31px) scale(.94)} 72%{opacity:1;transform:translate(-1.2px,1px) scale(1.01)} 100%{opacity:1;transform:none} }
+@keyframes unit-k-emblem-glide { 0%{transform:translate(186px,0) scale(1.16)} 100%{transform:none} }
+@keyframes unit-k-letter { 0%{opacity:0;transform:translate(-10px,15px)} 100%{opacity:1;transform:none} }
+@keyframes unit-k-glaze { 0%{opacity:0;transform:translateX(-220px) skewX(-24deg)} 18%{opacity:1} 85%{opacity:1} 100%{opacity:0;transform:translateX(760px) skewX(-24deg)} }
+@keyframes unit-k-glaze-arrive { 0%{opacity:0;transform:translateX(-220px) skewX(-24deg)} 20%{opacity:.85} 85%{opacity:.85} 100%{opacity:0;transform:translateX(760px) skewX(-24deg)} }
+@keyframes unit-k-cap { 0%{opacity:0;transform:translate(-50%,90px)} 100%{opacity:1;transform:translate(-50%,82px)} }
+@keyframes unit-k-rule { 0%{width:0%} 100%{width:100%} }
+/* The existing loading message still works if the script is unavailable. */
+.mgr #splash .sp-logo { display:none; }
+.mgr #splash.unit-ready { opacity:0; pointer-events:none; visibility:hidden; transition:none; }
+.mgr .m-brand.unit-brand { display:flex; flex-direction:column; align-items:flex-start; flex:none; gap:7px; padding:2px 10px 14px; }
+.mgr .m-brand.unit-brand span { display:block; font-size:11.5px; letter-spacing:0; line-height:1.4; color:#a0b2d3; }
+.mgr .logo.unit-logo { width:148px; max-width:100%; height:auto; border-radius:0; box-shadow:none; background:none; color:#f5f7fc; }
+.mgr .m-top .logo.unit-logo { width:96px; color:var(--fg); }
+.mgr .unit-logo svg { display:block; width:100%; height:auto; fill:currentColor; }
+.mgr .unit-logo :is(.chev-upper,.let-bot) { fill:#ef1c2c; }
+.mgr.unit-arriving .unit-logo { visibility:hidden; }
+#unitIntro { position:fixed; inset:0; z-index:1501; touch-action:manipulation; cursor:pointer; }
+#unitIntro::before { content:''; position:absolute; inset:0; background:var(--page-bg); transition:opacity .42s ease .1s; }
+#unitIntro.entered-crm { pointer-events:none; }
+#unitIntro.entered-crm::before { opacity:0; }
+#unitIntro .hero-logo-rig { pointer-events:none; }
+@media (max-width:719px) {
+  .mgr .m-top .grow { transition:opacity .22s ease; }
+  .mgr.unit-arriving .m-top .grow { opacity:0; }
+  #unitIntro.arrival-glint .hero-logo-rig { animation:unit-intro-out .18s ease .42s forwards; }
+  @keyframes unit-intro-out { to { opacity:0 } }
+}
+@media (prefers-reduced-motion:reduce) {
+  #unitIntro { display:none; }
+  .mgr .m-top .grow { transition:none; }
+}

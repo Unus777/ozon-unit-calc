@@ -54,6 +54,9 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 </style>
 <link rel="stylesheet" href="style.css?v=64">
 <link rel="stylesheet" href="manager.css?v=24">
+<link rel="stylesheet" href="platform/nav.css?v=1">
+<link rel="stylesheet" href="platform/lists.css?v=1">
+<link rel="stylesheet" href="platform/intro.css?v=1">
 <style id="rubm2-css">/* ставки ₽/м² и флаг маржи — здесь, чтобы не трогать style.css/manager.css (их версия закреплена тестами и courier.html) */
 .m-ratesform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .m-ratesform label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--mut)}
@@ -246,6 +249,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
   </div>
 </div>
 </div>
+<section id="unitPanel" data-pane="recipients ledger" hidden aria-labelledby="ltTitle"></section>
 </main>
 <nav class="m-nav" aria-label="Разделы"><div class="m-nav-in">
   <button type="button" data-view="orders" aria-current="page"><span data-ic="orders"></span>Озон<i class="m-badge" data-badge hidden></i></button>
@@ -311,7 +315,8 @@ async function loadDeliveries() {
   try {
     DELIV = Object.fromEntries((await sheetApi({action: "list", key: ADMIN()})).map(r => [r.posting, r]));
     if (typeof docSync === "function") docSync(Object.values(DELIV));
-  } catch { DELIV = {}; }  // таблица недоступна — список заказов всё равно показываем
+    if (typeof window !== "undefined") window.unitDeliveryFailed = false;
+  } catch { DELIV = {}; if (typeof window !== "undefined") window.unitDeliveryFailed = true; }  // таблица недоступна — список заказов всё равно показываем
 }
 
 const isFbs = p => typeof isAlmalyFbs === "function" && isAlmalyFbs(p);
@@ -473,6 +478,7 @@ function show() {
   $("forget").hidden = !has;
   $("cidMask").textContent = has ? "••••" + String(store.get("ozon_cid")).slice(-4) : "";
   $("presence").hidden = !(ADMIN() && SCRIPT_URL);
+  if (typeof unitRefresh === "function") unitRefresh();
   if (has) { if (!$("ownerDash").innerHTML) $("ownerDash").innerHTML = skelKpis(); loadOrders(); }
   else splashHide();
 }
@@ -534,6 +540,7 @@ async function loadOrders(silent) {
     await loadPays();
     drawReport();
     ORDERS = postings; PRICES = prices;
+    if (typeof window !== "undefined") window.unitOrdersFailed = false;
     const now = new Date(), day = now.toLocaleDateString("ru-RU", {weekday: "short", day: "numeric", month: "long"});
     $("ltSub").textContent = `${day[0].toUpperCase() + day.slice(1)} · ${now.toLocaleTimeString("ru-RU", {hour: "2-digit", minute: "2-digit"})}`;
     drawOrders(silent !== true);
@@ -541,6 +548,7 @@ async function loadOrders(silent) {
     splashHide();
     ownerAlerts(postings);
   } catch (err) {
+    if (typeof unitRefresh === "function") { window.unitOrdersFailed = true; unitRefresh(); }
     if ($("ownerDash").querySelector(".m-sk")) $("ownerDash").innerHTML = "";
     $("orders").innerHTML = `<div class="m-empty m-errcard"><div class="m-empty-ic red">${ic("alert")}</div><b>Не удалось загрузить заказы</b><p>${e(err.message)}</p><button type="button" class="m-btn pri" id="retryLoad">${ic("refresh")}Повторить</button></div>`;
     $("retryLoad").onclick = () => loadOrders();
@@ -1306,6 +1314,7 @@ function drawOrders(anim) {
   }).join("");
   if (!FIND) document.querySelectorAll("[data-badge]").forEach(x => { x.hidden = !b.fresh.send.length; x.textContent = b.fresh.send.length || ""; });
 
+  if (typeof unitRefresh === "function") unitRefresh();
   drawOwnerDash(b);
   drawOwnerMap();
   drawCourier();
@@ -2180,6 +2189,7 @@ function setView(v) {
   document.querySelectorAll(".m-nav [data-view], .m-side [data-view]").forEach(b => {
     if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
+  if (typeof unitRefresh === "function") unitRefresh();
   if (st) { mountThemeSwitch($("themeSw")); drawDlvState(); drawRates(); }
   if (v === "courier") { drawCourier(); tickCount($("report")); }
   if (v === "dealers") { if (DL_LOADED) drawDealers(was !== v); if (!DL_LOADED || was !== v) loadDealers(DL_LOADED); }
@@ -2803,5 +2813,8 @@ show();
 if (location.hash.length > 1 && !/^#(alert|dealer)=/.test(location.hash)) $("n").value = decodeURIComponent(location.hash.slice(1));
 pullToRefresh(() => document.body.dataset.view === "dealers" ? loadDealers(true) : loadOrders(true));
 </script>
+<script src="platform/intro.js?v=1"></script>
+<script src="platform/lists.js?v=1"></script>
+<script src="platform/nav.js?v=1"></script>
 </body>
 </html>

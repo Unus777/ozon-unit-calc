@@ -1,0 +1,76 @@
+/* Main delivery shell. Keep the existing map, settings and dealer-only layout. */
+.unit-platform .m-side {padding:20px 11px 12px; background:linear-gradient(180deg,#0d1934,#091226);color:#ccdaef}
+.unit-platform .m-side .m-brand {padding-left:12px}
+.unit-platform .m-sidenav {display:block;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#2b3a5a transparent;}
+.unit-platform .m-side-foot {padding:8px 0 0;margin-top:auto;border-top:1px solid #ffffff15}
+.unit-links section {display:grid;gap:2px; margin:0 0 13px}
+.unit-links h2 {display:flex;align-items:center;gap:9px;font-size:12px;text-transform:uppercase;letter-spacing:1.25px;font-weight:700;color:#93a9cf;margin:7px 12px}
+.mgr .unit-links h2 .ic {width:17px;height:17px}
+.unit-platform :is(.unit-links,.m-side-foot,.unit-profile) :is(button,.unit-link) {
+  display:flex;align-items:center;justify-content:flex-start;gap:11px;width:100%;height:auto;
+  min-height:36px;padding:8px 12px; font:500 14px/1.26 var(--font);color:#c3d0e7;text-decoration:none;
+  text-align:left;background:transparent;border:0;border-radius:10px;box-shadow:none;
+  transition:background .16s ease,color .16s ease
+}
+.unit-platform :is(.unit-links,.m-side-foot) :is(button,.unit-link) .ic{width:18px;height:18px;flex:none}
+.unit-platform .unit-links :is(button,a) .ic.s,.unit-platform .ic.unit-jump,.unit-platform .unit-profile .ic.s {margin-left:auto;opacity:.63;width:14px;height:14px}
+.unit-platform :is(.unit-links,.m-side-foot) :is(button,a):hover {color:white;background:#ffffff0b}
+.unit-platform :is(.unit-links,.m-side-foot) [aria-current=page]{color:#fff;font-weight:650;background:#577ef133;box-shadow:inset 0 0 0 1px #7597ff52}
+.unit-platform .unit-links button.unit-shop {font-size:13px;padding:6px 12px 6px 41px;position:relative;min-height:30px}
+.unit-platform .unit-shop .ic {display:none}
+.unit-shop:before {content:'';position:absolute;left:20px;width:6px;height:6px;border-radius:4px;background:#578aff}
+.unit-shop[data-market=ym_remi]:before {background:#ffc328}
+.unit-shop[data-market=ozon_remi]:before {background:#bb93fa}
+.unit-platform .unit-links .m-badge {position:static;margin-left:auto;box-shadow:none}
+.unit-platform .unit-profile {border-radius:14px;border:1px solid #ffffff17;background:#ffffff08;margin-top:8px;position:relative}
+.unit-platform .unit-profile :is(button,.unit-link){padding-top:12px;padding-bottom:29px;font-weight:600;color:white}
+.unit-platform .unit-profile small{position:absolute;bottom:9px;left:41px;color:#acbddb;font-size:11.5px;pointer-events:none}
+.unit-platform .unit-links [hidden],#unitPanel[hidden],#unitWelcome[hidden]{display:none!important}
+.unit-platform .m-top-in .grow{min-width:0}
+.unit-platform #ltTitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.03em}
+.unit-platform .m-main{min-width:0}
+.unit-platform:is([data-view=ledger],[data-view=recipients]) #app{display:contents}
+.unit-platform :is(dialog.unit-menu,dialog.unit-note) {
+  background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:23px;margin:auto;
+  padding:0 14px 18px;max-height:min(86dvh,800px);width:min(420px,94vw);box-shadow:var(--sh3);overscroll-behavior:contain
+}
+.unit-platform dialog::backdrop{background:#030b1c88;backdrop-filter:blur(6px)}
+.unit-platform dialog .unit-head {position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px 6px;background:var(--card);font-size:19px}
+.unit-platform dialog .unit-head button{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;background:var(--soft);color:var(--ink2);box-shadow:none}
+.unit-platform dialog .unit-profile {background:#101f3e;margin:0 0 18px}
+.unit-platform dialog .unit-links :is(button,.unit-link) {color:var(--ink2);min-height:43px;font-size:15px}
+.unit-platform dialog .unit-links :is(button,.unit-link):hover {background:var(--soft)}
+.unit-platform dialog .unit-links [aria-current=page] {background:var(--acc-bg);color:var(--acc)}
+.unit-platform dialog .unit-links h2 {color:var(--mut)}
+.unit-platform dialog.unit-note {padding:24px}
+.unit-note h2,#unitWelcome h2{font-size:19px;letter-spacing:-.02em}
+.unit-note p,#unitWelcome p {font-size:14px;line-height:1.45;color:var(--mut);margin:6px 0 15px}
+#unitWelcome {max-width:520px;margin:26px auto 16px;padding:24px}
+#unitWelcome+.m-keys {margin-top:0}
+#unitWelcome .unit-sign {display:flex;align-items:flex-start;gap:14px}
+#unitWelcome .unit-sign>.ic {margin-top:3px;color:var(--acc);flex:none}
+#unitWelcome :is(a,button) {display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px;min-height:46px;color:#fff;text-decoration:none;background:#315be6;border:0;border-radius:13px;font-size:15px;font-weight:600;box-shadow:none}
+#unitWelcome .ic.unit-jump {margin-left:0}
+@media(min-width:1024px) and (max-height:900px){
+  .unit-platform .m-side {padding-top:14px}
+  .unit-platform .unit-links section{gap:1px;margin-bottom:8px}
+  .unit-platform .m-sidenav :is(button,.unit-link) {min-height:32px;padding-top:6px;padding-bottom:6px}
+  .unit-platform .m-sidenav button.unit-shop {min-height:28px;padding-block:4px}
+}
+@media(max-width:719px){
+  .unit-platform .m-top-in{gap:7px}
+  .unit-platform #ltTitle{font-size:clamp(16px,5vw,21px)}
+  .unit-platform .m-presence{max-width:29vw}
+  .unit-platform:is([data-view=ledger],[data-view=recipients],[data-view=calc]) .m-presence{display:none}
+  .unit-platform dialog.unit-menu {margin:auto 0 0;width:100%;max-width:100%;padding-bottom:calc(16px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
+}
+.unit-platform #keys {max-width:520px;padding:0;overflow:hidden}
+.unit-platform .unit-setup {border:0;background:transparent;padding:0;margin:0}
+.unit-platform .unit-setup summary {cursor:pointer;text-align:left;padding:19px 24px;color:var(--ink2);font-weight:600}
+.unit-platform .unit-setup[open]{padding:0 24px 24px}
+.unit-platform .unit-setup[open] summary{padding-inline:0;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.unit-platform:has(#unitWelcome:not([hidden])) :is(#searchBtn,#reload){display:none}
+.unit-platform .unit-status {background:var(--amber-bg);color:var(--amber);border-radius:12px;margin:6px 0 12px;padding:12px 16px;font-weight:600;font-size:14px}
+.unit-platform.unit-filtered #ownerDash:not(:empty)::before {
+  content:"Сводка по всем магазинам";display:block;margin:0 0 7px;color:var(--mut);font-weight:600;font-size:12px
+}
