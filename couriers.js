@@ -276,6 +276,13 @@ function transferSection(scope = "all", include = () => true) {
   if (!list.length) return "";
   return `<section class="o-sec s-tr"><h2 class="o-sh">${ic("swap", "s")}<span>Запросы курьеров на передачу</span><em>${list.length}</em></h2><div class="o-cards">${list.map(transferCardHtml).join("")}</div></section>`;
 }
+// Куда вести с плашки «N запросов на передачу»: Ozon — «Сегодня», только дилеры — «Дилеры», оба сразу — «Курьеры».
+function transferFocusView() {
+  const oz = transferRequests("oz").length, dl = transferRequests("dl").length;
+  if (dl && !oz) return "dealers";
+  if (oz && dl) return "courier";
+  return "orders";
+}
 document.addEventListener("click", async ev => {
   const b = ev.target.closest && ev.target.closest("[data-tr-pass], [data-tr-rate], [data-tr-decline]");
   if (!b) return;

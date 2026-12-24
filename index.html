@@ -262,7 +262,7 @@ background:repeating-linear-gradient(90deg,rgba(124,129,139,.45) 0 10px,transpar
 <script src="alarm.js?v=39"></script>
 <script src="days.js?v=2"></script>
 <script src="dealers.js?v=14"></script>
-<script src="couriers.js?v=10"></script>
+<script src="couriers.js?v=11"></script>
 <script src="map-boot.js?v=2"></script>
 <script>
 const API = "https://api-seller.ozon.ru";
@@ -1382,7 +1382,7 @@ function drawOwnerDash(b) {
     const ozLate = (ORDERS || []).filter(p => !isFbs(p) && ozState(p) === "late").length;
     const trCnt = typeof transferRequests === "function" ? transferRequests("all").length : 0;
     const attn = [
-      trCnt && ["today", `${plural(trCnt, "запрос курьера", "запроса курьеров", "запросов курьеров")} на передачу заказа`, "amber"],
+      trCnt && ["tr", `${plural(trCnt, "запрос курьера", "запроса курьеров", "запросов курьеров")} на передачу заказа`, "amber"],
       b.fresh.send.length && ["fresh", `${plural(b.fresh.send.length, "новый заказ ждёт", "новых заказа ждут", "новых заказов ждут")} отправки`, "amber"],
       b.fresh.nodate.length && ["fresh", `${plural(b.fresh.nodate.length, "заказ", "заказа", "заказов")} у курьера без даты`, "amber"],
       late && ["today", `${plural(late, "заказ", "заказа", "заказов")} с прошедшей датой`, "red"],
@@ -2464,7 +2464,18 @@ $("app").addEventListener("click", ev => {
     drawOrders(true); scrollTo({top: 0}); return;
   }
   const focus = ev.target.closest("[data-focus]");
-  if (focus) { OTAB = focus.dataset.focus; drawOrders(true); if (OTAB !== "today") scrollTo({top: 0, behavior: REDUCED() ? "auto" : "smooth"}); else document.querySelector(".o-sec")?.scrollIntoView({block: "start", behavior: REDUCED() ? "auto" : "smooth"}); return; }
+  if (focus) {
+    const jump = REDUCED() ? "auto" : "smooth";
+    if (focus.dataset.focus === "tr") {
+      const dest = typeof transferFocusView === "function" ? transferFocusView() : "orders";
+      if (dest === "dealers") { setView("dealers"); $("dList")?.querySelector(".s-tr")?.scrollIntoView({block: "start", behavior: jump}); return; }
+      if (dest === "courier") { CTAB = "now"; setView("courier"); return; }
+      OTAB = "today"; drawOrders(true);
+      ($("orders")?.querySelector(".s-tr") || document.querySelector(".o-sec"))?.scrollIntoView({block: "start", behavior: jump});
+      return;
+    }
+    OTAB = focus.dataset.focus; drawOrders(true); if (OTAB !== "today") scrollTo({top: 0, behavior: jump}); else document.querySelector(".o-sec")?.scrollIntoView({block: "start", behavior: jump}); return;
+  }
   const dateButton = ev.target.closest("[data-quick-date]");
   if (dateButton) { openQuickDate(dateButton.dataset.quickDate); return; }
   const mo = ev.target.closest("[data-more]");

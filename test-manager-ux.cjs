@@ -187,10 +187,10 @@ const NOW = Date.parse("2026-12-12T11:05:00Z");  // 14:05 МСК
 
   // ---------- кеш ----------
   await t("кеш: sw.js v65 и ?v= у изменённых файлов", () => {
-    assert.match(read("sw.js"), /SW_VERSION = "v75-/);
+    assert.match(read("sw.js"), /SW_VERSION = "v76-/);
     assert.match(read("sw.js"), /config\.js\?v=57/);
     const idx = read("index.html"), cr = read("courier.html");
-    for (const s of ["config.js?v=57", "style.css?v=64", "manager.css?v=24", "dealers.js?v=14", "couriers.js?v=10", "map-boot.js?v=2"]) assert.ok(idx.includes(s), s);
+    for (const s of ["config.js?v=57", "style.css?v=64", "manager.css?v=24", "dealers.js?v=14", "couriers.js?v=11", "map-boot.js?v=2"]) assert.ok(idx.includes(s), s);
     for (const s of ["config.js?v=57", "style.css?v=64", "map-boot.js?v=2"]) assert.ok(cr.includes(s), s);
   });
   await t("метки курьеров на карте: «Имя · N мин назад», без времени и «в пути»", () => {
